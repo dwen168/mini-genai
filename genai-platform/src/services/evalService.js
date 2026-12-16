@@ -1,0 +1,171 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import { trace, SpanStatusCode } from '@opentelemetry/api';
+import { config } from '../config.js';
+import { createRequestLogger } from './requestLogger.js';
+import { evaluateOfflineCase, evaluateOnlineEvent } from '../eval/evaluators.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATASETS_DIR = path.join(__dirname, '../eval/datasets');
+
+const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-eval';
+const PORT = config.services.evalPort;
+const GATEWAY_URL = `http://localhost:${config.services.gatewayPort}`;
+const tracer = trace.getTracer(SERVICE_NAME);
+
+const evalRuns = [];
+
+function loadDataset(name) {
+  const safeName = String(name || 'chatbot-golden').replace(/[^a-zA-Z0-9_-]/g, '');
+  const filePath = path.join(DATASETS_DIR, `${safeName}.json`);
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`Eval dataset "${name}" not found`);
+  }
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '2mb' }));
+app.use(createRequestLogger(SERVICE_NAME));
+
+app.get('/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: SERVICE_NAME,
+    port: PORT,
+    onlineEvalEnabled: config.eval.onlineEnabled,
+  });
+});
+
+app.get('/v1/eval/runs', (_req, res) => {
+  res.json({
+    object: 'list',
+    total: evalRuns.length,
+    data: evalRuns.slice(-50).reverse(),
+  });
+});
+
+/**
+ * Offline Eval: runs a golden dataset through genai-gateway and scores assertions.
+ */
+app.post('/v1/eval/offline', async (req, res) => {
+  return tracer.startActiveSpan('eval.offline', async (span) => {
+    const traceId = span.spanContext().traceId;
+    try {
+      const {
+        dataset = 'chatbot-golden',
+        model = 'mock/demo',
+        cases: customCases,
+        guardrails: customGuardrails,
+      } = req.body || {};
+
+      const loaded = customCases ? { name: 'custom', cases: customCases, guardrails: customGuardrails } : loadDataset(dataset);
+      const cases = loaded.cases || [];
+      const guardrails = customGuardrails || loaded.guardrails || {};
+
+      span.setAttribute('eval.mode', 'offline');
+      span.setAttribute('eval.dataset', loaded.name);
+      span.setAttribute('eval.model', model);
+      span.setAttribute('eval.total_cases', cases.length);
+
+      const results = [];
+      for (const testCase of cases) {
+        const start = Date.now();
+        const response = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'user', content: testCase.prompt }],
+            agent_id: 'offline-eval-runner',
+            session_id: `eval-${loaded.name}-${Date.now()}`,
+            guardrails,
+          }),
+        });
+        const data = await response.json();
+        const durationMs = Date.now() - start;
+        results.push(evaluateOfflineCase(testCase, { status: response.status, data, durationMs }));
+      }
+
+      const passedCases = results.filter((r) => r.passed).length;
+      const passRate = cases.length > 0 ? Number((passedCases / cases.length).toFixed(2)) : 1;
+
+      span.setAttribute('eval.passed_cases', passedCases);
+      span.setAttribute('eval.pass_rate', passRate);
+
+      const summary = {
+        runId: `offline-${Date.now()}`,
+        mode: 'offline',
+        dataset: loaded.name,
+        model,
+        totalCases: cases.length,
+        passedCases,
+        passRate,
+        traceId,
+        createdAt: new Date().toISOString(),
+        results,
+      };
+      evalRuns.push(summary);
+
+      return res.json(summary);
+    } catch (err) {
+      span.recordException(err);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+      return res.status(400).json({ error: { message: err.message }, traceId });
+    } finally {
+      span.end();
+    }
+  });
+});
+
+/**
+ * Online Eval: receives live traffic events asynchronously from genai-gateway.
+ */
+app.post('/v1/eval/online', async (req, res) => {
+  return tracer.startActiveSpan('eval.online', async (span) => {
+    const traceId = span.spanContext().traceId;
+    try {
+      const event = req.body || {};
+      const evalResult = evaluateOnlineEvent(event, { latencySlaMs: config.eval.latencySlaMs });
+
+      span.setAttribute('eval.mode', 'online');
+      span.setAttribute('eval.target_trace_id', event.traceId || traceId);
+      span.setAttribute('eval.model', event.model || 'unknown');
+      span.setAttribute('eval.overall_score', evalResult.overallScore);
+      span.setAttribute('eval.passed', evalResult.passed);
+      span.setAttribute('eval.metric.non_empty', evalResult.metrics.non_empty);
+      span.setAttribute('eval.metric.no_pii_leakage', evalResult.metrics.no_pii_leakage);
+      span.setAttribute('eval.metric.latency_within_sla', evalResult.metrics.latency_within_sla);
+
+      const record = {
+        runId: `online-${Date.now()}`,
+        mode: 'online',
+        targetTraceId: event.traceId || traceId,
+        evalTraceId: traceId,
+        agentId: event.agentId || 'unknown',
+        sessionId: event.sessionId || 'unknown',
+        model: event.model || 'unknown',
+        latencyMs: event.latencyMs || 0,
+        ...evalResult,
+        createdAt: new Date().toISOString(),
+      };
+      evalRuns.push(record);
+
+      return res.status(202).json(record);
+    } catch (err) {
+      span.recordException(err);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+      return res.status(400).json({ error: { message: err.message }, traceId });
+    } finally {
+      span.end();
+    }
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`📊 ${SERVICE_NAME} listening on http://localhost:${PORT}`);
+});

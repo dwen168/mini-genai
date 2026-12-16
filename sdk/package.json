@@ -1,0 +1,10 @@
+{
+  "name": "@mini-genai/sdk",
+  "version": "0.1.0",
+  "description": "Official Node.js SDK for the centralised genai-platform (LLM Proxy + Guardrail Engine)",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  }
+}

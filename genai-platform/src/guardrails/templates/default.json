@@ -1,0 +1,15 @@
+{
+  "name": "default",
+  "description": "Standard template: baseline + email PII redaction",
+  "rules": [
+    {
+      "id": "default_pii_email",
+      "type": "regex",
+      "direction": "both",
+      "action": "redact",
+      "replacement": "[REDACTED_EMAIL]",
+      "patterns": ["\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"],
+      "flags": "gi"
+    }
+  ]
+}

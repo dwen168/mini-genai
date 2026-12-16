@@ -1,0 +1,22 @@
+{
+  "template": "customer-support",
+  "customRules": [
+    {
+      "id": "chatbot_block_competitors",
+      "type": "keywords",
+      "direction": "input",
+      "action": "block",
+      "reason": "Chatbot policy: competitor comparisons are not allowed",
+      "keywords": ["acme corp", "competitor-x"]
+    },
+    {
+      "id": "chatbot_redact_internal_ticket",
+      "type": "regex",
+      "direction": "both",
+      "action": "redact",
+      "replacement": "[REDACTED_TICKET]",
+      "patterns": ["\\bTICKET-\\d{4,8}\\b"],
+      "flags": "gi"
+    }
+  ]
+}

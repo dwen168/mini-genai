@@ -1,0 +1,16 @@
+{
+  "name": "mini-genai-chatbot",
+  "version": "0.1.0",
+  "description": "Demo Node.js chatbot integrated with the centralised genai-platform",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "cli": "node src/cli.js"
+  },
+  "dependencies": {
+    "@mini-genai/sdk": "file:../sdk",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}

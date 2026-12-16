@@ -1,0 +1,25 @@
+{
+  "name": "customer-support",
+  "description": "Customer support chatbot template: strict PII (email + phone) and shorter prompt limit",
+  "maxPromptChars": 2000,
+  "rules": [
+    {
+      "id": "support_pii_email",
+      "type": "regex",
+      "direction": "both",
+      "action": "redact",
+      "replacement": "[REDACTED_EMAIL]",
+      "patterns": ["\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"],
+      "flags": "gi"
+    },
+    {
+      "id": "support_pii_phone",
+      "type": "regex",
+      "direction": "both",
+      "action": "redact",
+      "replacement": "[REDACTED_PHONE]",
+      "patterns": ["\\b(?:\\+?1[-.\\s]?)?\\(?\\d{3}\\)?[-.\\s]?\\d{3}[-.\\s]?\\d{4}\\b"],
+      "flags": "g"
+    }
+  ]
+}

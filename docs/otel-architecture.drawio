@@ -1,0 +1,126 @@
+<mxfile host="app.diagrams.net" modified="2026-12-16T12:52:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="otel-arch" name="OpenTelemetry &amp; HoneyHive Architecture">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="860" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Mini GenAI — OpenTelemetry &amp; HoneyHive Architecture" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="640" height="36" as="geometry" />
+        </mxCell>
+
+        <!-- 1. Bootstrapping & Auto-Instrumentation -->
+        <mxCell id="boot-group" value="1. Startup &amp; Monkey-Patching (instrumentation.js)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f5f3ff;strokeColor=#7c3aed;fontStyle=1;fontSize=13;startSize=28;fontColor=#4c1d95;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="320" height="300" as="geometry" />
+        </mxCell>
+
+        <mxCell id="node-cmd" value="node --import ./src/telemetry/instrumentation.js&#xa;src/server.js&#xa;(Pre-loaded BEFORE express/http)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="boot-group">
+          <mxGeometry x="25" y="45" width="270" height="65" as="geometry" />
+        </mxCell>
+
+        <mxCell id="auto-inst" value="getNodeAutoInstrumentations()&#xa;Hooks Node.js http / express / fetch&#xa;• Detects incoming HTTP requests&#xa;• Creates root HTTP Span + traceId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="boot-group">
+          <mxGeometry x="25" y="135" width="270" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="sdk-processors" value="NodeSDK SpanProcessors&#xa;• BatchSpanProcessor → OTLPTraceExporter&#xa;• SimpleSpanProcessor → Console (optional)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="boot-group">
+          <mxGeometry x="25" y="230" width="270" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-cmd-auto" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="boot-group" source="node-cmd" target="auto-inst">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 2. Runtime Span Tree & AsyncLocalStorage -->
+        <mxCell id="runtime-group" value="2. Runtime Request Tracing &amp; AsyncLocalStorage Context (genai-platform/src/)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" vertex="1" parent="1">
+          <mxGeometry x="430" y="80" width="600" height="440" as="geometry" />
+        </mxCell>
+
+        <mxCell id="http-span" value="Auto Span: HTTP POST /v1/chat/completions (Creates traceId)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#3b0764;" vertex="1" parent="runtime-group">
+          <mxGeometry x="40" y="45" width="520" height="42" as="geometry" />
+        </mxCell>
+
+        <mxCell id="root-span" value="Custom Span: genai.chat_completion (server.js)&#xa;Sets AsyncLocalStorage Active Context | agent.id, session.id, llm.requested_model" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+          <mxGeometry x="40" y="115" width="520" height="52" as="geometry" />
+        </mxCell>
+
+        <mxCell id="child-in" value="Child Span: guardrails.input&#xa;(engine.js)&#xa;• guardrail.template&#xa;• guardrail.app_rules_count&#xa;• guardrail.decision (allow/redact/block)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=8;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+          <mxGeometry x="30" y="215" width="170" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="child-proxy" value="Child Span: llm.proxy.&lt;provider&gt;&#xa;(llmProxy.js)&#xa;• gen_ai.system / model&#xa;• gen_ai.prompt / completion&#xa;• gen_ai.usage.*_tokens" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=8;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+          <mxGeometry x="215" y="215" width="175" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="child-out" value="Child Span: guardrails.output&#xa;(engine.js)&#xa;• guardrail.template&#xa;• guardrail.decision&#xa;• guardrail.findings_count" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=8;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+          <mxGeometry x="405" y="215" width="165" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="log-corr" value="Log Correlation Middleware (server.js): trace.getActiveSpan()?.spanContext()?.traceId&#xa;Injects traceId into every JSON request log &amp; platform_meta response" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0284c7;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+          <mxGeometry x="30" y="360" width="540" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-http-root" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16a34a;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="runtime-group" source="http-span" target="root-span">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-root-in" value="AsyncLocalStorage" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=1.5;fontSize=10;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="runtime-group" source="root-span" target="child-in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-root-proxy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=1.5;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="runtime-group" source="root-span" target="child-proxy">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-root-out" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=1.5;exitX=0.8;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="runtime-group" source="root-span" target="child-out">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 3. Export Pipeline & Storage -->
+        <mxCell id="export-group" value="3. Trace Export &amp; Storage Pipeline" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" vertex="1" parent="1">
+          <mxGeometry x="40" y="590" width="990" height="160" as="geometry" />
+        </mxCell>
+
+        <mxCell id="console-exp" value="ConsoleSpanExporter&#xa;(OTEL_CONSOLE_EXPORTER=true)&#xa;Prints full Span JSON to stdout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;dashed=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+          <mxGeometry x="25" y="48" width="220" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otel-col" value="OTel Collector (Docker Compose)&#xa;Receivers: OTLP HTTP :4318 / gRPC :4317&#xa;Processors: batch (timeout 2s)&#xa;Exporters: debug, otlphttp/honeyhive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+          <mxGeometry x="340" y="45" width="280" height="88" as="geometry" />
+        </mxCell>
+
+        <mxCell id="hh-cloud" value="HoneyHive&#xa;https://api.honeyhive.ai/opentelemetry&#xa;Headers: Authorization Bearer + hh-project&#xa;Stores full Trace Tree, Tokens &amp; Guardrails" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+          <mxGeometry x="710" y="45" width="255" height="88" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-col-hh" value="OTLP/HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f8fafc;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="export-group" source="otel-col" target="hh-cloud">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Cross-Container Connectors -->
+        <mxCell id="e-auto-http" value="Intercepts" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="auto-inst" target="http-span">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="395" y="252" />
+              <mxPoint x="395" y="146" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-proc-console" value="Dev Debug" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#64748b;strokeWidth=1.5;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.4;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="sdk-processors" target="console-exp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-proc-col" value="OTLP/HTTP (:4318/v1/traces)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="sdk-processors" target="otel-col">
+          <mxGeometry x="-0.2" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="268" y="555" />
+              <mxPoint x="520" y="555" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,73 @@
+import express from 'express';
+import cors from 'cors';
+import { trace, SpanStatusCode } from '@opentelemetry/api';
+import { config } from '../config.js';
+import { runInputGuardrails, runOutputGuardrails } from '../guardrails/engine.js';
+import { listTemplates } from '../guardrails/policyLoader.js';
+import { createRequestLogger } from './requestLogger.js';
+
+const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-guardrails';
+const PORT = config.services.guardrailsPort;
+const tracer = trace.getTracer(SERVICE_NAME);
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '1mb' }));
+app.use(createRequestLogger(SERVICE_NAME));
+
+app.get('/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: SERVICE_NAME,
+    port: PORT,
+    guardrailsEnabled: config.guardrails.enabled,
+  });
+});
+
+app.get('/v1/guardrails/templates', (_req, res) => {
+  res.json({
+    object: 'list',
+    data: listTemplates(),
+  });
+});
+
+app.post('/v1/guardrails/evaluate', async (req, res) => {
+  return tracer.startActiveSpan('guardrails.service.evaluate', async (span) => {
+    const traceId = span.spanContext().traceId;
+    try {
+      const {
+        messages,
+        text,
+        direction = 'input',
+        guardrails: guardrailConfig = {},
+        agent_id: agentId = 'default-agent',
+        session_id: sessionId = 'default-session',
+      } = req.body || {};
+
+      span.setAttribute('agent.id', agentId);
+      span.setAttribute('session.id', sessionId);
+      span.setAttribute('guardrail.direction', direction);
+
+      if (direction === 'output') {
+        const result = await runOutputGuardrails(text || '', guardrailConfig);
+        return res.json({ direction: 'output', ...result, traceId });
+      }
+
+      const inputMessages = Array.isArray(messages)
+        ? messages
+        : [{ role: 'user', content: String(text || '') }];
+      const result = await runInputGuardrails(inputMessages, guardrailConfig);
+      return res.json({ direction: 'input', ...result, traceId });
+    } catch (err) {
+      span.recordException(err);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+      return res.status(400).json({ error: { message: err.message }, traceId });
+    } finally {
+      span.end();
+    }
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`🛡️  ${SERVICE_NAME} listening on http://localhost:${PORT}`);
+});

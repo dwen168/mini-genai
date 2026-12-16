@@ -1,0 +1,33 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 2s
+    send_batch_size: 64
+
+exporters:
+  debug:
+    verbosity: normal
+
+  # HoneyHive OTLP/HTTP trace exporter
+  otlphttp/honeyhive:
+    endpoint: https://api.honeyhive.ai/opentelemetry
+    headers:
+      Authorization: "Bearer ${env:HONEYHIVE_API_KEY}"
+      hh-project: "${env:HONEYHIVE_PROJECT}"
+      hh-source: "${env:HONEYHIVE_SOURCE}"
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      # Remove otlphttp/honeyhive if running without a HoneyHive API key,
+      # or set HONEYHIVE_API_KEY in .env to forward traces to HoneyHive.
+      exporters: [debug, otlphttp/honeyhive]

@@ -1,0 +1,14 @@
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: mini-genai-otel-collector
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    environment:
+      - HONEYHIVE_API_KEY=${HONEYHIVE_API_KEY:-}
+      - HONEYHIVE_PROJECT=${HONEYHIVE_PROJECT:-mini-genai-demo}
+      - HONEYHIVE_SOURCE=${HONEYHIVE_SOURCE:-dev}
