@@ -7,9 +7,17 @@ export const config = {
     guardrailsPort: Number(process.env.GUARDRAILS_PORT || 4001),
     llmProxyPort: Number(process.env.LLM_PROXY_PORT || 4002),
     evalPort: Number(process.env.EVAL_PORT || 4003),
+    cmPort: Number(process.env.CM_PORT || 4004),
+    agentPort: Number(process.env.AGENT_PORT || 4005),
     guardrailsUrl: process.env.GUARDRAILS_URL || 'http://localhost:4001',
     llmProxyUrl: process.env.LLM_PROXY_URL || 'http://localhost:4002',
     evalUrl: process.env.EVAL_URL || 'http://localhost:4003',
+    cmUrl: process.env.CM_URL || 'http://localhost:4004',
+    agentUrl: process.env.AGENT_URL || 'http://localhost:4005',
+  },
+  gateway: {
+    rateLimitRpm: Number(process.env.GATEWAY_RATE_LIMIT_RPM || 60),
+    defaultFallbackModel: process.env.GATEWAY_FALLBACK_MODEL || 'mock/demo',
   },
   eval: {
     onlineEnabled: process.env.ONLINE_EVAL_ENABLED !== 'false',
@@ -31,6 +39,7 @@ export const config = {
   guardrails: {
     enabled: process.env.GUARDRAILS_ENABLED !== 'false',
     maxPromptChars: Number(process.env.GUARDRAILS_MAX_PROMPT_CHARS || 4000),
+    llmJudgeModel: process.env.GUARDRAILS_LLM_MODEL || 'ollama/gemma3:4b',
   },
   telemetry: {
     serviceName: process.env.OTEL_SERVICE_NAME || 'genai-platform',

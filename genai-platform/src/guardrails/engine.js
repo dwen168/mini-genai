@@ -1,6 +1,7 @@
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { config } from '../config.js';
 import { resolvePolicy } from './policyLoader.js';
+import { invokeLLM } from '../proxy/llmProxy.js';
 
 const tracer = trace.getTracer('genai-platform.guardrails');
 
@@ -49,8 +50,88 @@ function evaluateTextWithRules(text, rules, direction) {
   return { text: sanitized, blocked, reasons, findings };
 }
 
+function parseJudgeResponse(rawText) {
+  const cleaned = String(rawText || '')
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+  try {
+    const parsed = JSON.parse(cleaned);
+    return { violation: Boolean(parsed.violation), reason: parsed.reason || '' };
+  } catch {
+    const upper = cleaned.toUpperCase();
+    return { violation: upper.startsWith('BLOCK') || upper.includes('"VIOLATION": TRUE'), reason: cleaned };
+  }
+}
+
+async function runLlmJudgeRules(text, rules, direction, judgeModelOverride) {
+  const judgeRules = rules.filter(
+    (r) => r.type === 'llm_judge' && ((r.direction || 'input') === 'both' || (r.direction || 'input') === direction)
+  );
+  if (judgeRules.length === 0) {
+    return { blocked: false, reasons: [], findings: [] };
+  }
+
+  const reasons = [];
+  const findings = [];
+  let blocked = false;
+
+  for (const rule of judgeRules) {
+    const modelId = rule.model || judgeModelOverride || config.guardrails.llmJudgeModel;
+    await tracer.startActiveSpan('guardrails.llm_judge', async (span) => {
+      try {
+        span.setAttribute('guardrail.rule_id', rule.id);
+        span.setAttribute('guardrail.judge_model', modelId);
+
+        const judgeRes = await invokeLLM({
+          modelId,
+          temperature: 0,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a strict guardrail classifier. Evaluate the user text against the policy criteria. Reply ONLY with valid JSON: {"violation": true/false, "reason": "short explanation"}.',
+            },
+            {
+              role: 'user',
+              content: `Policy criteria: ${rule.criteria || rule.reason}\n\nText to evaluate:\n"""${text}"""`,
+            },
+          ],
+          metadata: { agentId: 'guardrails-llm-judge' },
+        });
+
+        const verdict = parseJudgeResponse(judgeRes.content);
+        span.setAttribute('guardrail.judge_violation', verdict.violation);
+
+        if (verdict.violation) {
+          blocked = true;
+          const reason = rule.reason || verdict.reason || `Blocked by semantic rule "${rule.id}"`;
+          reasons.push(reason);
+          findings.push({
+            rule: rule.id,
+            source: rule.source,
+            severity: 'block',
+            judgeModel: modelId,
+            detail: verdict.reason || reason,
+          });
+        }
+      } catch (err) {
+        span.recordException(err);
+        span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+        console.warn(`[guardrails] llm_judge (${modelId}) skipped due to error: ${err.message}`);
+      } finally {
+        span.end();
+      }
+    });
+  }
+
+  return { blocked, reasons, findings };
+}
+
 /**
- * Evaluates input messages against the resolved policy (baseline + template + appRules).
+ * Evaluates input messages against the resolved policy (L1 deterministic -> L2 llm_judge).
  * Returns { allowed, action, reasons, findings, sanitizedMessages, policyMeta }
  */
 export async function runInputGuardrails(messages, guardrailConfig = {}) {
@@ -77,6 +158,7 @@ export async function runInputGuardrails(messages, guardrailConfig = {}) {
       const reasons = [];
       let blocked = false;
 
+      // L1: Deterministic rules (max_length, regex, keywords, PII redaction)
       const sanitizedMessages = messages.map((msg) => {
         if (typeof msg.content !== 'string') return msg;
         let text = msg.content;
@@ -96,6 +178,22 @@ export async function runInputGuardrails(messages, guardrailConfig = {}) {
 
         return { ...msg, content: text };
       });
+
+      // L2: Semantic LLM Judge cascade (only if L1 did not already block)
+      if (!blocked) {
+        const lastUser = [...sanitizedMessages].reverse().find((m) => m.role === 'user');
+        if (lastUser?.content) {
+          const judgeResult = await runLlmJudgeRules(
+            lastUser.content,
+            policy.rules,
+            'input',
+            guardrailConfig.judgeModel
+          );
+          if (judgeResult.blocked) blocked = true;
+          reasons.push(...judgeResult.reasons);
+          findings.push(...judgeResult.findings);
+        }
+      }
 
       const decision = blocked ? 'block' : findings.length > 0 ? 'redact' : 'allow';
       span.setAttribute('guardrail.enabled', true);

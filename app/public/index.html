@@ -159,7 +159,6 @@
     const clearBtn = document.getElementById('clearBtn');
 
     const sessionId = 'web-' + Math.random().toString(36).slice(2, 10);
-    let messages = [];
 
     function addMessage(role, text, metaText = '', extraClass = '') {
       const div = document.createElement('div');
@@ -193,22 +192,21 @@
 
     async function sendPrompt(text) {
       addMessage('user', text);
-      messages.push({ role: 'user', content: text });
 
       try {
-        const res = await fetch('/api/chat', {
+        const res = await fetch('/api/conversations/turns', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             model: modelSelect.value || 'mock/demo',
-            messages,
+            message: text,
+            channel: 'web',
             sessionId,
           }),
         });
         const data = await res.json();
 
         if (!res.ok) {
-          messages.pop();
           addMessage(
             'blocked',
             data.error?.message || `Error (${res.status})`,
@@ -218,18 +216,19 @@
           return;
         }
 
-        const reply = data.choices?.[0]?.message?.content || '';
-        messages.push({ role: 'assistant', content: reply });
+        const reply = data.reply || '';
         const meta = data.platform_meta || {};
         const gr = meta.guardrails?.input?.action || 'n/a';
         const tpl = meta.guardrails?.template || 'default';
+        const rag = meta.agentRuntime?.ragHits?.length ? ` | rag=${meta.agentRuntime.ragHits.join(',')}` : '';
+        const tools = meta.agentRuntime?.toolCalls?.length ? ` | tools=${meta.agentRuntime.toolCalls.join(',')}` : '';
+        const fb = meta.fallbackUsed ? ` | fallbackFrom=${meta.fallbackFrom}` : '';
         addMessage(
           'assistant',
           reply,
-          `model=${data.model} | template=${tpl} | guardrail=${gr} | latency=${meta.latencyMs}ms | traceId=${meta.traceId}`
+          `agent=${data.routedAgent} | turns=${data.historyLength} | model=${data.model} | template=${tpl} | guardrail=${gr}${rag}${tools}${fb} | latency=${meta.latencyMs}ms | traceId=${meta.traceId}`
         );
       } catch (err) {
-        messages.pop();
         addMessage('blocked', `Request failed: ${err.message}`);
       }
     }
@@ -242,9 +241,9 @@
       sendPrompt(text);
     });
 
-    clearBtn.addEventListener('click', () => {
-      messages = [];
+    clearBtn.addEventListener('click', async () => {
       chatEl.innerHTML = '';
+      await fetch(`/api/conversations/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }).catch(() => {});
     });
 
     document.querySelectorAll('.quick-tests button').forEach((btn) => {

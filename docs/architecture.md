@@ -2,48 +2,54 @@
 
 ## Overview
 
-`mini-genai` demonstrates a centralised GenAI platform split into **3 independent microservices** (`genai-gateway`, `genai-guardrails`, `genai-llm-proxy`). Client applications integrate via `@mini-genai/sdk`, and every request is orchestrated by the Gateway with **Guardrails**, **LLM Proxy routing**, and **distributed OpenTelemetry tracing** to **HoneyHive**.
+`mini-genai` demonstrates a centralised GenAI platform split into **6 independent microservices** (`genai-cm`, `genai-agent`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`), closely aligned with enterprise target-state GenAI platforms:
+- **Caller-invoked Guardrails**: `genai-cm` and `genai-agent` / `@mini-genai/sdk` invoke `genai-guardrails` (`:4001`) directly; `genai-gateway` (`:4000`) performs **no content inspection**.
+- **Tenant Agent Runtime (`:4005`)**: Handles `/v1/agents/:agentId/handle` with Tenant RAG + MCP-style tools.
+- **Portkey-style Gateway (`:4000`)**: Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace rate limits (`429`), retry + fallback routing, and async Online Eval.
 
 ```mermaid
 flowchart LR
-    User["User / Browser / CLI"] --> App["Node.js Chatbot (app/)<br/>Port 3000 + @mini-genai/sdk"]
-    App -->|"POST /v1/chat/completions<br/>{ template, customRules }"| Gateway["genai-gateway<br/>Port 4000"]
+    Web["Web Chatbot (app/:3000)"] -->|"channel: web"| CM["genai-cm (:4004)<br/>Session + Inbound Guardrails + Router"]
+    CLI["CLI Chatbot (app/)"] -->|"channel: cli"| CM
+    Batch["Non-Conv Agents<br/>(Batch / Eval)"] -->|"Bypass CM + SDK Guardrails"| Gateway
 
-    subgraph Platform["Centralised GenAI Platform (genai-platform/)"]
-      Gateway -->|"1. Input Check<br/>3. Output Check<br/>(traceparent)"| Guardrails["genai-guardrails<br/>Port 4001<br/>Baseline + Template + App Rules"]
-      Gateway -->|"2. Invoke Model<br/>(traceparent)"| Proxy["genai-llm-proxy<br/>Port 4002<br/>Provider Router & Keys"]
-    end
+    CM -->|"/v1/agents/:id/handle"| Agent["genai-agent (:4005)<br/>Tenant RAG + MCP Tools + SDK Guardrails"]
+    Agent -->|"Caller-invoked Check"| Guardrails["genai-guardrails (:4001)"]
+    CM -->|"Inbound Check"| Guardrails
+    Agent -->|"Inference (No Content Inspection)"| Gateway["genai-gateway (:4000)<br/>Multi-tenant + Rate Limit + Fallback"]
 
-    Proxy --> Ollama["Local Ollama<br/>(ollama/*)"]
-    Proxy --> OpenAI["OpenAI API<br/>(openai/*)"]
-    Proxy --> Google["Google Gemini API<br/>(google/*)"]
-    Proxy --> Mock["Built-in Mock<br/>(mock/demo)"]
+    Gateway -->|"Retry / Fallback"| Proxy["genai-llm-proxy (:4002)"]
+    Gateway -.->|"Async Online Eval"| Eval["genai-eval (:4003)"]
 
-    Gateway -.->|"OTLP/HTTP (:4318)"| Collector["OTel Collector<br/>(Docker)"]
-    Guardrails -.->|"OTLP/HTTP (:4318)"| Collector
-    Proxy -.->|"OTLP/HTTP (:4318)"| Collector
-    Collector -.->|"OTLP/HTTP + Bearer Token"| HoneyHive["HoneyHive"]
+    Proxy --> Providers["Ollama / OpenAI / Google / Mock"]
+    Gateway -.->|"OTLP/HTTP (:4318)"| Collector["OTel Collector → HoneyHive"]
 ```
 
 ## Components
 
-1. **API Gateway Service (`genai-gateway`, Port `4000`)** — [gatewayService.js](../genai-platform/src/services/gatewayService.js)
-   - Single public entry point for apps and `@mini-genai/sdk` (`GET /v1/models`, `GET /v1/guardrails/templates`, `POST /v1/guardrails/evaluate`, `POST /v1/chat/completions`).
-   - Orchestrates `Input Guardrails → LLM Proxy → Output Guardrails` over HTTP, propagating OTel `traceparent` headers automatically.
+1. **Conversation Manager (`genai-cm`, Port `4004`)** — [cmService.js](../genai-platform/src/services/cmService.js)
+   - Shared multi-channel session store (`web`, `cli`, etc.), general inbound guardrail check, and intent/agent router (`support-agent`, `coding-agent`, `general-agent`). See [cm-architecture.md](cm-architecture.md).
 
-2. **Guardrails Service (`genai-guardrails`, Port `4001`)** — [guardrailsService.js](../genai-platform/src/services/guardrailsService.js)
-   - Merges `baseline.json` (mandatory) + `templates/<name>.json` + `app customRules` via [policyLoader.js](../genai-platform/src/guardrails/policyLoader.js).
-   - Evaluates input and output payloads (`allow`, `redact`, or `block` HTTP `403`). See [guardrail-architecture.md](guardrail-architecture.md).
+2. **Tenant Agent Runtime (`genai-agent`, Port `4005`)** — [agentService.js](../genai-platform/src/services/agentService.js)
+   - Executes `/v1/agents/:agentId/handle` with Tenant RAG retrieval, MCP-style tool calls (`mcp.lookup_ticket`, `mcp.check_service_status`), and caller-invoked input/output guardrails.
 
-3. **LLM Proxy Service (`genai-llm-proxy`, Port `4002`)** — [llmProxyService.js](../genai-platform/src/services/llmProxyService.js)
-   - Holds provider credentials and routes `provider/model` requests to Ollama, OpenAI, Google Gemini, or `mock/demo`.
-   - Emits OpenTelemetry GenAI semantic attributes (`gen_ai.system`, `gen_ai.request.model`, `gen_ai.usage.*`).
+3. **Portkey-style LLM Gateway (`genai-gateway`, Port `4000`)** — [gatewayService.js](../genai-platform/src/services/gatewayService.js)
+   - Performs **no content inspection** (`contentInspection: false`). Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace RPM rate limiting (`429`), retry + fallback routing, and async Online Eval.
 
-4. **Platform SDK (`@mini-genai/sdk`)** — [sdk/src/index.js](../sdk/src/index.js)
-   - Used by client apps to load `guardrails.rules.json` and call `genai-gateway` cleanly (`client.chat.completions`, `client.guardrails.evaluate`, `client.models.list`).
+4. **Guardrails Service (`genai-guardrails`, Port `4001`)** — [guardrailsService.js](../genai-platform/src/services/guardrailsService.js)
+   - Caller-invoked policy engine merging `baseline.json` (mandatory) + `templates/<name>.json` + `app customRules` via [policyLoader.js](../genai-platform/src/guardrails/policyLoader.js). See [guardrail-architecture.md](guardrail-architecture.md).
 
-5. **Observability (`OpenTelemetry` → `HoneyHive`)**
-   - Each service pre-loads [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) with its own `OTEL_SERVICE_NAME`, forming a distributed trace across all 3 processes. See [otel-architecture.md](otel-architecture.md).
+5. **LLM Proxy Service (`genai-llm-proxy`, Port `4002`)** — [llmProxyService.js](../genai-platform/src/services/llmProxyService.js)
+   - Holds provider credentials and routes `provider/model` requests to Ollama (auto-discovered), OpenAI, Google Gemini, or `mock/demo`, with retry and fallback support.
 
-6. **Demo Chatbot (`app/`, Port `3000`)**
-   - Node.js Express web app + CLI client (`npm run cli`) integrated via `@mini-genai/sdk` with its own [guardrails.rules.json](../app/guardrails.rules.json).
+6. **Evaluation Service (`genai-eval`, Port `4003`)** — [evalService.js](../genai-platform/src/services/evalService.js)
+   - Runs Offline Eval regression datasets (`POST /v1/eval/offline`) and async Online Eval (`POST /v1/eval/online`). See [eval-architecture.md](eval-architecture.md).
+
+7. **Platform SDK (`@mini-genai/sdk`)** — [sdk/src/index.js](../sdk/src/index.js)
+   - Provides `client.conversations.*` (via `genai-cm`) and caller-invoked guardrails + `client.chat.completions` (via `genai-gateway`) with multi-tenant headers.
+
+8. **Observability (`OpenTelemetry` → `HoneyHive`)**
+   - All 6 services pre-load [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) with distinct `OTEL_SERVICE_NAME` values. See [otel-architecture.md](otel-architecture.md).
+
+9. **Demo Chatbot (`app/`, Port `3000`)**
+   - Node.js Express web app + CLI client (`npm run cli`) sharing sessions through `genai-cm` via `@mini-genai/sdk` and [guardrails.rules.json](../app/guardrails.rules.json).

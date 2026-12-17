@@ -14,6 +14,7 @@ const DATASETS_DIR = path.join(__dirname, '../eval/datasets');
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-eval';
 const PORT = config.services.evalPort;
 const GATEWAY_URL = `http://localhost:${config.services.gatewayPort}`;
+const GUARDRAILS_URL = config.services.guardrailsUrl;
 const tracer = trace.getTracer(SERVICE_NAME);
 
 const evalRuns = [];
@@ -75,20 +76,55 @@ app.post('/v1/eval/offline', async (req, res) => {
       const results = [];
       for (const testCase of cases) {
         const start = Date.now();
-        const response = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
+        const sessionId = `eval-${loaded.name}-${Date.now()}`;
+
+        // Caller-invoked input guardrails before calling Portkey-style gateway
+        const grRes = await fetch(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model,
             messages: [{ role: 'user', content: testCase.prompt }],
-            agent_id: 'offline-eval-runner',
-            session_id: `eval-${loaded.name}-${Date.now()}`,
+            direction: 'input',
             guardrails,
+            agent_id: 'offline-eval-runner',
+            session_id: sessionId,
           }),
         });
-        const data = await response.json();
+        const grData = await grRes.json();
+
+        let status;
+        let data;
+        if (!grRes.ok || !grData.allowed) {
+          status = grRes.ok ? 403 : grRes.status;
+          data = {
+            error: {
+              type: 'guardrail_violation',
+              message: `Request blocked by guardrails: ${(grData.reasons || []).join('; ')}`,
+            },
+            traceId: grData.traceId,
+          };
+        } else {
+          const response = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-business-unit': 'platform-eval',
+              'x-client-id': 'offline-eval-runner',
+              'x-workspace-id': 'ws-eval',
+            },
+            body: JSON.stringify({
+              model,
+              messages: grData.sanitizedMessages,
+              agent_id: 'offline-eval-runner',
+              session_id: sessionId,
+            }),
+          });
+          status = response.status;
+          data = await response.json();
+        }
+
         const durationMs = Date.now() - start;
-        results.push(evaluateOfflineCase(testCase, { status: response.status, data, durationMs }));
+        results.push(evaluateOfflineCase(testCase, { status, data, durationMs }));
       }
 
       const passedCases = results.filter((r) => r.passed).length;

@@ -11,6 +11,23 @@ const LLM_PROXY_URL = config.services.llmProxyUrl;
 const EVAL_URL = config.services.evalUrl;
 const tracer = trace.getTracer(SERVICE_NAME);
 
+// Simple per-workspace sliding-window rate limiter (1 minute window)
+const workspaceRequests = new Map();
+
+function checkRateLimit(workspaceId, limitOverride) {
+  const limit = Number(limitOverride || config.gateway.rateLimitRpm);
+  const now = Date.now();
+  const windowStart = now - 60_000;
+  const timestamps = (workspaceRequests.get(workspaceId) || []).filter((t) => t > windowStart);
+  if (timestamps.length >= limit) {
+    workspaceRequests.set(workspaceId, timestamps);
+    return { allowed: false, limit, current: timestamps.length };
+  }
+  timestamps.push(now);
+  workspaceRequests.set(workspaceId, timestamps);
+  return { allowed: true, limit, current: timestamps.length };
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
@@ -33,6 +50,8 @@ app.get('/health', (_req, res) => {
     status: 'ok',
     service: SERVICE_NAME,
     port: PORT,
+    contentInspection: false,
+    rateLimitRpm: config.gateway.rateLimitRpm,
     downstream: {
       guardrails: GUARDRAILS_URL,
       llmProxy: LLM_PROXY_URL,
@@ -92,17 +111,47 @@ app.get('/v1/eval/runs', async (_req, res) => {
   }
 });
 
+/**
+ * Portkey-style LLM Gateway:
+ * - Multi-tenant headers (x-business-unit, x-client-id, x-workspace-id)
+ * - Workspace rate limiting (429)
+ * - Routing + Retry + Fallback via genai-llm-proxy
+ * - NO content inspection (caller-invoked guardrails architecture)
+ */
 app.post('/v1/chat/completions', async (req, res) => {
-  return tracer.startActiveSpan('genai.chat_completion', async (span) => {
+  return tracer.startActiveSpan('genai.gateway.chat_completion', async (span) => {
     const traceId = span.spanContext().traceId;
     try {
+      const businessUnit = req.header('x-business-unit') || 'default-bu';
+      const clientId = req.header('x-client-id') || 'default-client';
+      const workspaceId = req.header('x-workspace-id') || 'ws-default';
+      const rateLimitOverride = req.header('x-rate-limit-rpm');
+
+      span.setAttribute('tenant.business_unit', businessUnit);
+      span.setAttribute('tenant.client_id', clientId);
+      span.setAttribute('tenant.workspace_id', workspaceId);
+
+      // 1. Workspace Rate Limit Check
+      const rateCheck = checkRateLimit(workspaceId, rateLimitOverride);
+      if (!rateCheck.allowed) {
+        span.setAttribute('gateway.rate_limited', true);
+        return res.status(429).json({
+          error: {
+            type: 'rate_limit_exceeded',
+            message: `Workspace "${workspaceId}" exceeded ${rateCheck.limit} requests/min`,
+          },
+          traceId,
+        });
+      }
+
       const {
         model = 'mock/demo',
+        fallbackModel = config.gateway.defaultFallbackModel,
+        retries = 1,
         messages,
         temperature,
         agent_id: agentId = 'default-agent',
         session_id: sessionId = 'default-session',
-        guardrails: guardrailConfig = {},
       } = req.body || {};
 
       if (!Array.isArray(messages) || messages.length === 0) {
@@ -117,50 +166,18 @@ app.post('/v1/chat/completions', async (req, res) => {
       span.setAttribute('session.id', sessionId);
       span.setAttribute('llm.requested_model', model);
 
-      // 1. Call Guardrails Service (input) — OTel automatically injects traceparent header
-      const inputRes = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
-        method: 'POST',
-        body: JSON.stringify({
-          messages,
-          direction: 'input',
-          guardrails: guardrailConfig,
-          agent_id: agentId,
-          session_id: sessionId,
-        }),
-      });
-      if (!inputRes.ok) {
-        return res.status(inputRes.status).json({ ...inputRes.data, traceId });
-      }
-      const inputCheck = inputRes.data;
-
-      if (!inputCheck.allowed) {
-        span.setAttribute('guardrail.blocked', true);
-        return res.status(403).json({
-          error: {
-            type: 'guardrail_violation',
-            message: `Request blocked by guardrails: ${inputCheck.reasons.join('; ')}`,
-          },
-          guardrails: {
-            template: inputCheck.policyMeta?.template,
-            input: {
-              action: inputCheck.action,
-              reasons: inputCheck.reasons,
-              findings: inputCheck.findings,
-            },
-          },
-          traceId,
-        });
-      }
-
-      // 2. Call LLM Proxy Service — OTel automatically injects traceparent header
+      // 2. Route to LLM Proxy Service (with retry & fallback)
       const proxyRes = await forwardJson(`${LLM_PROXY_URL}/v1/proxy/completions`, {
         method: 'POST',
         body: JSON.stringify({
           model,
-          messages: inputCheck.sanitizedMessages,
+          fallbackModel,
+          retries,
+          messages,
           temperature,
           agent_id: agentId,
           session_id: sessionId,
+          tenant: { businessUnit, clientId, workspaceId },
         }),
       });
       if (!proxyRes.ok) {
@@ -168,42 +185,12 @@ app.post('/v1/chat/completions', async (req, res) => {
       }
       const llmResult = proxyRes.data;
 
-      // 3. Call Guardrails Service (output) — OTel automatically injects traceparent header
-      const outputRes = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
-        method: 'POST',
-        body: JSON.stringify({
-          text: llmResult.content,
-          direction: 'output',
-          guardrails: guardrailConfig,
-          agent_id: agentId,
-          session_id: sessionId,
-        }),
-      });
-      if (!outputRes.ok) {
-        return res.status(outputRes.status).json({ ...outputRes.data, traceId });
-      }
-      const outputCheck = outputRes.data;
-
-      if (!outputCheck.allowed) {
-        span.setAttribute('guardrail.output_blocked', true);
-        return res.status(403).json({
-          error: {
-            type: 'guardrail_violation',
-            message: `Response blocked by output guardrails: ${outputCheck.reasons.join('; ')}`,
-          },
-          guardrails: {
-            template: inputCheck.policyMeta?.template,
-            output: {
-              action: outputCheck.action,
-              reasons: outputCheck.reasons,
-              findings: outputCheck.findings,
-            },
-          },
-          traceId,
-        });
+      if (llmResult.fallbackUsed) {
+        span.setAttribute('llm.fallback_used', true);
+        span.setAttribute('llm.fallback_from', llmResult.fallbackFrom);
       }
 
-      // 4. Async Online Eval (fire-and-forget, adds 0ms latency to user response)
+      // 3. Async Online Eval (fire-and-forget)
       if (config.eval.onlineEnabled && agentId !== 'offline-eval-runner') {
         const lastUser = [...messages].reverse().find((m) => m.role === 'user');
         fetch(`${EVAL_URL}/v1/eval/online`, {
@@ -215,7 +202,7 @@ app.post('/v1/chat/completions', async (req, res) => {
             sessionId,
             model: llmResult.modelId,
             prompt: lastUser?.content || '',
-            response: outputCheck.text,
+            response: llmResult.content,
             latencyMs: llmResult.latencyMs,
           }),
         }).catch(() => {});
@@ -231,7 +218,7 @@ app.post('/v1/chat/completions', async (req, res) => {
             index: 0,
             message: {
               role: 'assistant',
-              content: outputCheck.text,
+              content: llmResult.content,
             },
             finish_reason: 'stop',
           },
@@ -239,25 +226,13 @@ app.post('/v1/chat/completions', async (req, res) => {
         usage: llmResult.usage,
         platform_meta: {
           traceId,
-          downstreamTraceIds: {
-            guardrailsInput: inputCheck.traceId,
-            llmProxy: llmResult.traceId,
-            guardrailsOutput: outputCheck.traceId,
-          },
+          tenant: { businessUnit, clientId, workspaceId },
+          rateLimit: { limit: rateCheck.limit, remaining: Math.max(0, rateCheck.limit - rateCheck.current) },
           provider: llmResult.provider,
           latencyMs: llmResult.latencyMs,
-          guardrails: {
-            template: inputCheck.policyMeta?.template,
-            appRulesCount: inputCheck.policyMeta?.appRulesCount,
-            input: {
-              action: inputCheck.action,
-              findings: inputCheck.findings,
-            },
-            output: {
-              action: outputCheck.action,
-              findings: outputCheck.findings,
-            },
-          },
+          fallbackUsed: Boolean(llmResult.fallbackUsed),
+          fallbackFrom: llmResult.fallbackFrom || null,
+          attempts: llmResult.attempts || 1,
         },
       });
     } catch (err) {
@@ -266,7 +241,7 @@ app.post('/v1/chat/completions', async (req, res) => {
       return res.status(502).json({
         error: {
           type: 'gateway_error',
-          message: err.message || 'Gateway orchestration error',
+          message: err.message || 'Gateway routing error',
         },
         traceId,
       });
@@ -277,7 +252,8 @@ app.post('/v1/chat/completions', async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`🚀 ${SERVICE_NAME} listening on http://localhost:${PORT}`);
-  console.log(`   -> Guardrails Service: ${GUARDRAILS_URL}`);
-  console.log(`   -> LLM Proxy Service:  ${LLM_PROXY_URL}`);
+  console.log(`🚀 ${SERVICE_NAME} listening on http://localhost:${PORT} (Portkey-style: no content inspection)`);
+  console.log(`   -> LLM Proxy:  ${LLM_PROXY_URL}`);
+  console.log(`   -> Guardrails: ${GUARDRAILS_URL} (caller-invoked proxy)`);
+  console.log(`   -> Eval:       ${EVAL_URL}`);
 });

@@ -10,6 +10,14 @@
       "keywords": ["acme corp", "competitor-x"]
     },
     {
+      "id": "chatbot_semantic_competitor_block",
+      "type": "llm_judge",
+      "direction": "input",
+      "action": "block",
+      "criteria": "Only block prompts that explicitly ask to compare our company, product, or AI against a competitor or alternative, or ask why someone else is better than us. Allow casual questions mentioning a person's name without comparison (such as 'do you like jim?').",
+      "reason": "Chatbot semantic policy: competitor or third-party comparisons are not allowed"
+    },
+    {
       "id": "chatbot_redact_internal_ticket",
       "type": "regex",
       "direction": "both",

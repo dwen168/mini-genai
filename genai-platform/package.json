@@ -8,7 +8,9 @@
     "start:gateway": "OTEL_SERVICE_NAME=genai-gateway node --import ./src/telemetry/instrumentation.js src/services/gatewayService.js",
     "start:guardrails": "OTEL_SERVICE_NAME=genai-guardrails node --import ./src/telemetry/instrumentation.js src/services/guardrailsService.js",
     "start:proxy": "OTEL_SERVICE_NAME=genai-llm-proxy node --import ./src/telemetry/instrumentation.js src/services/llmProxyService.js",
-    "start:eval": "OTEL_SERVICE_NAME=genai-eval node --import ./src/telemetry/instrumentation.js src/services/evalService.js"
+    "start:eval": "OTEL_SERVICE_NAME=genai-eval node --import ./src/telemetry/instrumentation.js src/services/evalService.js",
+    "start:agent": "OTEL_SERVICE_NAME=genai-agent node --import ./src/telemetry/instrumentation.js src/services/agentService.js",
+    "start:cm": "OTEL_SERVICE_NAME=genai-cm node --import ./src/telemetry/instrumentation.js src/services/cmService.js"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.0",

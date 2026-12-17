@@ -57,10 +57,13 @@ app.post('/v1/proxy/completions', async (req, res) => {
     try {
       const {
         model = 'mock/demo',
+        fallbackModel,
+        retries = 1,
         messages,
         temperature,
         agent_id: agentId = 'default-agent',
         session_id: sessionId = 'default-session',
+        tenant = {},
       } = req.body || {};
 
       if (!Array.isArray(messages) || messages.length === 0) {
@@ -73,9 +76,17 @@ app.post('/v1/proxy/completions', async (req, res) => {
 
       const result = await invokeLLM({
         modelId: model,
+        fallbackModel,
+        retries,
         messages,
         temperature,
-        metadata: { agentId, sessionId },
+        metadata: {
+          agentId,
+          sessionId,
+          businessUnit: tenant.businessUnit,
+          clientId: tenant.clientId,
+          workspaceId: tenant.workspaceId,
+        },
       });
 
       return res.json({ ...result, traceId });

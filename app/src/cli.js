@@ -7,20 +7,21 @@ import { createGenAIClient, loadGuardrailRulesFile } from '@mini-genai/sdk';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLATFORM_URL = process.env.GENAI_PLATFORM_URL || 'http://localhost:4000';
+const CM_URL = process.env.GENAI_CM_URL || 'http://localhost:4004';
 const MODEL = process.env.CHAT_MODEL || 'mock/demo';
-const SESSION_ID = `cli-${Date.now()}`;
+const SESSION_ID = process.env.SESSION_ID || `cli-${Date.now()}`;
 
 const appGuardrails = loadGuardrailRulesFile(path.join(__dirname, '../guardrails.rules.json'));
 const genai = createGenAIClient({
   baseUrl: PLATFORM_URL,
+  cmBaseUrl: CM_URL,
   agentId: 'cli-chatbot',
   guardrails: appGuardrails,
 });
 
 const rl = readline.createInterface({ input, output });
-const messages = [];
 
-console.log(`Mini GenAI CLI Chatbot (model: ${MODEL}, template: ${appGuardrails.template}, platform: ${PLATFORM_URL})`);
+console.log(`Mini GenAI CLI Chatbot (model: ${MODEL}, session: ${SESSION_ID}, CM: ${CM_URL})`);
 console.log('Type your message and press Enter. Type "exit" to quit.\n');
 
 while (true) {
@@ -28,31 +29,26 @@ while (true) {
   if (!userText) continue;
   if (userText.toLowerCase() === 'exit') break;
 
-  messages.push({ role: 'user', content: userText });
-
   try {
-    const { ok, status, data } = await genai.chat.completions({
-      model: MODEL,
-      messages,
+    const { ok, status, data } = await genai.conversations.send({
       sessionId: SESSION_ID,
+      channel: 'cli',
+      message: userText,
+      model: MODEL,
     });
 
     if (!ok) {
-      console.log(`Platform [${status}] > ${data.error?.message || 'Error'} (traceId: ${data.traceId || 'n/a'})\n`);
-      messages.pop();
+      console.log(`CM/Platform [${status}] > ${data.error?.message || 'Error'} (traceId: ${data.traceId || 'n/a'})\n`);
       continue;
     }
 
-    const reply = data.choices?.[0]?.message?.content || '';
-    messages.push({ role: 'assistant', content: reply });
     const meta = data.platform_meta || {};
-    console.log(`Bot > ${reply}`);
+    console.log(`Bot (${data.routedAgent}) > ${data.reply}`);
     console.log(
-      `      [model=${data.model} | template=${meta.guardrails?.template} | guardrail=${meta.guardrails?.input?.action} | latency=${meta.latencyMs}ms | traceId=${meta.traceId}]\n`
+      `      [model=${data.model} | turns=${data.historyLength} | channels=${(data.channelsUsed || []).join(',')} | guardrail=${meta.guardrails?.input?.action} | latency=${meta.latencyMs}ms | traceId=${meta.traceId}]\n`
     );
   } catch (err) {
-    console.error(`Error reaching genai-platform: ${err.message}\n`);
-    messages.pop();
+    console.error(`Error reaching genai-cm: ${err.message}\n`);
   }
 }
 

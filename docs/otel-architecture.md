@@ -2,7 +2,7 @@
 
 ## Overview
 
-`mini-genai` uses **OpenTelemetry (OTel)** across all **3 independent microservices** (`genai-gateway`, `genai-guardrails`, `genai-llm-proxy`) to automatically detect incoming HTTP requests, propagate `traceparent` headers across service boundaries, stitch all stages into a single distributed trace tree, correlate logs with `traceId`, and export traces to **HoneyHive**.
+`mini-genai` uses **OpenTelemetry (OTel)** across all **6 independent microservices** (`genai-cm`, `genai-agent`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`) to automatically detect incoming HTTP requests, propagate `traceparent` headers across service boundaries, stitch all stages into a single distributed trace tree, correlate logs with `traceId`, and export traces to **HoneyHive**.
 
 Diagram source: [otel-architecture.drawio](otel-architecture.drawio)
 
@@ -17,7 +17,7 @@ OTEL_SERVICE_NAME=<service-name> node --import ./src/telemetry/instrumentation.j
 ```
 
 Using `--import` ensures [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) runs **before** the service imports `express` or `http`.
-When `getNodeAutoInstrumentations()` initializes, it wraps Node.js's `http`, `express`, and `fetch` modules in memory. Each service registers its own `OTEL_SERVICE_NAME` (`genai-gateway`, `genai-guardrails`, `genai-llm-proxy`).
+When `getNodeAutoInstrumentations()` initializes, it wraps Node.js's `http`, `express`, and `fetch` modules in memory. Each service registers its own `OTEL_SERVICE_NAME` (`genai-cm`, `genai-agent`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`).
 
 ---
 
@@ -34,18 +34,16 @@ When `getNodeAutoInstrumentations()` initializes, it wraps Node.js's `http`, `ex
 
 ```text
 Trace (traceId)
-└── [genai-gateway] HTTP POST /v1/chat/completions
-    └── [genai-gateway] genai.chat_completion
-        ├── [genai-gateway] HTTP POST :4001/v1/guardrails/evaluate
-        │   └── [genai-guardrails] guardrails.service.evaluate
-        │       └── [genai-guardrails] guardrails.input
-        ├── [genai-gateway] HTTP POST :4002/v1/proxy/completions
-        │   └── [genai-llm-proxy] llm_proxy.service.completions
-        │       └── [genai-llm-proxy] llm.proxy.<provider>
-        │           └── [genai-llm-proxy] HTTP POST <provider_url>
-        └── [genai-gateway] HTTP POST :4001/v1/guardrails/evaluate
-            └── [genai-guardrails] guardrails.service.evaluate
-                └── [genai-guardrails] guardrails.output
+└── [genai-cm] HTTP POST /v1/conversations/turns
+    └── [genai-cm] cm.conversation_turn
+        ├── [genai-guardrails] guardrails.input (CM Inbound Check)
+        └── [genai-cm] HTTP POST :4005/v1/agents/:agentId/handle
+            └── [genai-agent] agent.handle.<agentId> (RAG + MCP Tools)
+                ├── [genai-guardrails] guardrails.input (Caller-invoked)
+                ├── [genai-gateway] genai.gateway.chat_completion (No Content Inspection)
+                │   ├── [genai-llm-proxy] llm.proxy.<provider> -> <provider_url>
+                │   └── [genai-eval] eval.online (Async sidecar)
+                └── [genai-guardrails] guardrails.output (Caller-invoked)
 ```
 
 ---

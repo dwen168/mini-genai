@@ -3,10 +3,7 @@ import { parseModelId, providers } from './providers.js';
 
 const tracer = trace.getTracer('genai-platform.llm-proxy');
 
-/**
- * Routes a chat completion request to the chosen provider with OTel GenAI tracing.
- */
-export async function invokeLLM({ modelId, messages, temperature, metadata = {} }) {
+async function invokeSingleModel({ modelId, messages, temperature, metadata = {} }) {
   const { provider, model } = parseModelId(modelId);
   const adapter = providers[provider];
 
@@ -17,19 +14,17 @@ export async function invokeLLM({ modelId, messages, temperature, metadata = {} 
   return tracer.startActiveSpan(`llm.proxy.${provider}`, async (span) => {
     const startMs = Date.now();
     try {
-      // OpenTelemetry GenAI semantic conventions (compatible with HoneyHive)
       span.setAttribute('gen_ai.system', provider);
       span.setAttribute('gen_ai.request.model', model);
       span.setAttribute('llm.model_id', `${provider}/${model}`);
       if (temperature != null) {
         span.setAttribute('gen_ai.request.temperature', temperature);
       }
-      if (metadata.agentId) {
-        span.setAttribute('agent.id', metadata.agentId);
-      }
-      if (metadata.sessionId) {
-        span.setAttribute('session.id', metadata.sessionId);
-      }
+      if (metadata.agentId) span.setAttribute('agent.id', metadata.agentId);
+      if (metadata.sessionId) span.setAttribute('session.id', metadata.sessionId);
+      if (metadata.businessUnit) span.setAttribute('tenant.business_unit', metadata.businessUnit);
+      if (metadata.clientId) span.setAttribute('tenant.client_id', metadata.clientId);
+      if (metadata.workspaceId) span.setAttribute('tenant.workspace_id', metadata.workspaceId);
 
       const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user');
       if (lastUserMsg) {
@@ -61,4 +56,46 @@ export async function invokeLLM({ modelId, messages, temperature, metadata = {} 
       span.end();
     }
   });
+}
+
+/**
+ * Routes a chat completion request with retry and fallback support.
+ */
+export async function invokeLLM({
+  modelId,
+  fallbackModel,
+  retries = 1,
+  messages,
+  temperature,
+  metadata = {},
+}) {
+  let lastError;
+  const maxAttempts = Math.max(1, Number(retries) + 1);
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await invokeSingleModel({ modelId, messages, temperature, metadata });
+      return { ...res, attempts: attempt, fallbackUsed: false };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  if (fallbackModel && fallbackModel !== modelId) {
+    const fallbackRes = await invokeSingleModel({
+      modelId: fallbackModel,
+      messages,
+      temperature,
+      metadata,
+    });
+    return {
+      ...fallbackRes,
+      attempts: maxAttempts,
+      fallbackUsed: true,
+      fallbackFrom: modelId,
+      primaryError: lastError?.message,
+    };
+  }
+
+  throw lastError;
 }

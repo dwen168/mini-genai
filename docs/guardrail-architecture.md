@@ -2,7 +2,9 @@
 
 ## Overview
 
-`mini-genai` implements **Mode A (Centralised Enforcement)** for guardrails: applications integrate via the official `@mini-genai/sdk` and declare their chosen **Rule Template** and **App-Specific Custom Rules**, while `genai-platform` merges and enforces the full policy server-side.
+`mini-genai` implements **Caller-Invoked Guardrails (Mode A)**, matching enterprise AI PaaS patterns where **LLM Gateway (`genai-gateway`, `:4000`) performs no content inspection**:
+- `genai-cm` (`:4004`) invokes `genai-guardrails` (`:4001`) for general inbound conversation checks.
+- `genai-agent` (`:4005`) and direct callers via `@mini-genai/sdk` (`client.chat.completions`) invoke `genai-guardrails` (`:4001`) for input and output checks, passing their chosen **Rule Template** and **App-Specific Custom Rules**.
 
 This prevents client apps or agents from bypassing safety controls, guarantees a single audit trail in OpenTelemetry/HoneyHive, and keeps app-specific business rules decoupled from the platform codebase.
 
@@ -29,8 +31,9 @@ Effective `maxPromptChars` is always `min(baseline, template, envMax)` so an app
 1. **App & SDK (`app/` + `sdk/`)**:
    - The chatbot loads [guardrails.rules.json](../app/guardrails.rules.json) via `loadGuardrailRulesFile()` and initializes `createGenAIClient()`.
    - Calls `genai.chat.completions(...)` (or `genai.guardrails.evaluate(...)` for standalone checks), sending `{ template, customRules }` alongside the request.
-2. **Input Guardrails (`runInputGuardrails`)**:
-   - Evaluates all `input` and `both` rules from `baseline + template + app`.
+2. **Input Guardrails (`runInputGuardrails` — L1 Deterministic → L2 Semantic Cascade)**:
+   - **L1 (Deterministic)**: Evaluates `max_length`, `regex`, and `keywords` across `baseline + template + app`. PII is redacted before L2.
+   - **L2 (Semantic `llm_judge`)**: If L1 does not block, any `type: "llm_judge"` rules (such as `chatbot_semantic_competitor_block` in `app/guardrails.rules.json`) invoke the configurable judge model (`GUARDRAILS_LLM_MODEL`, default `ollama/gemma3:4b`, or `openai/gpt-4o`) and emit a `guardrails.llm_judge` OTel span.
    - Decisions:
      - `block` → Immediately returns HTTP `403 guardrail_violation` without calling the LLM.
      - `redact` → Masks sensitive values (e.g., `[REDACTED_EMAIL]`, `[REDACTED_PHONE]`, `[REDACTED_TICKET]`) before forwarding to the LLM Proxy.
