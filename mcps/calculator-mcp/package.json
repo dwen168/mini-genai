@@ -1,0 +1,13 @@
+{
+  "name": "calculator-mcp",
+  "version": "0.1.0",
+  "description": "Lightweight Calculator MCP Server for mini-genai",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

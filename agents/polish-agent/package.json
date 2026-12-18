@@ -1,0 +1,14 @@
+{
+  "name": "polish-agent",
+  "version": "0.1.0",
+  "description": "Standalone Article Polish Agent (can run direct without CM, or be routed to by CM)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@mini-genai/sdk": "file:../../sdk",
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

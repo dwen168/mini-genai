@@ -4,27 +4,68 @@ import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentation
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { ConsoleSpanExporter, SimpleSpanProcessor, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import resourcesPkg from '@opentelemetry/resources';
-const { Resource } = resourcesPkg;
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
+import { insertSpans } from '../db/localDb.js';
+
+const { Resource } = resourcesPkg;
 
 const serviceName = process.env.OTEL_SERVICE_NAME || 'genai-platform';
 const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318/v1/traces';
 const useConsole = process.env.OTEL_CONSOLE_EXPORTER === 'true';
+const useLocalDb = process.env.LOCAL_TRACE_DB !== 'false';
 
-// If exporting directly to HoneyHive (instead of via OTel Collector), attach HoneyHive headers
-const headers = {};
-if (process.env.HONEYHIVE_API_KEY && otlpEndpoint.includes('honeyhive.ai')) {
-  headers['Authorization'] = `Bearer ${process.env.HONEYHIVE_API_KEY}`;
-  headers['hh-project'] = process.env.HONEYHIVE_PROJECT || 'mini-genai-demo';
-  headers['hh-source'] = process.env.HONEYHIVE_SOURCE || 'dev';
+/**
+ * Custom OTel SpanExporter that persists spans into local SQLite (replacing HoneyHive for local demos).
+ */
+class LocalSqliteSpanExporter {
+  export(spans, resultCallback) {
+    try {
+      const rows = spans.map((s) => {
+        const ctx = s.spanContext();
+        const startMs = s.startTime[0] * 1000 + s.startTime[1] / 1e6;
+        const durationMs = s.duration[0] * 1000 + s.duration[1] / 1e6;
+        return {
+          traceId: ctx.traceId,
+          spanId: ctx.spanId,
+          parentSpanId: s.parentSpanId || null,
+          serviceName: s.resource?.attributes?.[ATTR_SERVICE_NAME] || serviceName,
+          spanName: s.name,
+          sessionId: s.attributes?.['session.id'] || s.attributes?.['cm.session_id'] || null,
+          statusCode: s.status?.code ?? 0,
+          durationMs: Number(durationMs.toFixed(2)),
+          startTimeMs: Math.round(startMs),
+          attributes: s.attributes || {},
+          createdAt: new Date(startMs).toISOString(),
+        };
+      });
+      insertSpans(rows);
+      resultCallback({ code: 0 });
+    } catch (err) {
+      resultCallback({ code: 1, error: err });
+    }
+  }
+  shutdown() {
+    return Promise.resolve();
+  }
 }
 
-const otlpExporter = new OTLPTraceExporter({
-  url: otlpEndpoint,
-  headers,
-});
+const spanProcessors = [];
 
-const spanProcessors = [new BatchSpanProcessor(otlpExporter)];
+if (useLocalDb) {
+  spanProcessors.push(new SimpleSpanProcessor(new LocalSqliteSpanExporter()));
+}
+
+if (process.env.HONEYHIVE_API_KEY || process.env.OTEL_OTLP_ENABLED === 'true') {
+  const headers = {};
+  if (process.env.HONEYHIVE_API_KEY && otlpEndpoint.includes('honeyhive.ai')) {
+    headers['Authorization'] = `Bearer ${process.env.HONEYHIVE_API_KEY}`;
+    headers['hh-project'] = process.env.HONEYHIVE_PROJECT || 'mini-genai-demo';
+    headers['hh-source'] = process.env.HONEYHIVE_SOURCE || 'dev';
+  }
+  const otlpExporter = new OTLPTraceExporter({ url: otlpEndpoint, headers });
+  spanProcessors.push(new BatchSpanProcessor(otlpExporter));
+}
+
 if (useConsole) {
   spanProcessors.push(new SimpleSpanProcessor(new ConsoleSpanExporter()));
 }
@@ -40,6 +81,21 @@ const sdk = new NodeSDK({
   instrumentations: [
     getNodeAutoInstrumentations({
       '@opentelemetry/instrumentation-fs': { enabled: false },
+      '@opentelemetry/instrumentation-http': {
+        ignoreIncomingRequestHook: (req) => {
+          const url = req.url || '';
+          return (
+            url === '/' ||
+            url === '/favicon.ico' ||
+            url.startsWith('/health') ||
+            url.startsWith('/v1/console') ||
+            url.startsWith('/v1/models') ||
+            url.startsWith('/v1/guardrails/templates') ||
+            url.startsWith('/v1/eval/datasets') ||
+            url.startsWith('/v1/eval/runs')
+          );
+        },
+      },
     }),
   ],
 });

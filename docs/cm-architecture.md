@@ -18,10 +18,9 @@ Diagram source: [cm-architecture.drawio](cm-architecture.drawio)
    - Calls `genai-guardrails` (`:4001/v1/guardrails/evaluate`) before routing or storing the turn.
    - Blocks disallowed inputs with HTTP `403` without polluting session history.
 2. **Intent / Agent Routing**
-   - Routes each turn to a specialized agent profile (`support-agent`, `coding-agent`, or `general-agent`), attaching its `systemPrompt`, `agent_id`, and default guardrail `template`.
-   - Callers can also explicitly pin an `agent` in the request.
-3. **Shared Multi-Channel Session Store**
-   - Maintains `history[]` and `channels[]` per `sessionId` (`POST /v1/conversations/turns`, `GET /v1/conversations/:sessionId`, `DELETE /v1/conversations/:sessionId`).
-   - Any channel using the same `sessionId` (e.g., starting on `web` and continuing on `cli`) shares the exact same conversation memory.
-4. **Tenant Agent Runtime Invocation & Distributed Tracing**
-   - Routes `[systemPrompt, ...history]` to `genai-agent` (`:4005/v1/agents/:agentId/handle`), which performs Tenant RAG + MCP tools + caller-invoked guardrails before calling `genai-gateway` (`:4000/v1/chat/completions`), propagating OTel `traceparent` across `genai-cm` → `genai-agent` → `genai-gateway` → `genai-guardrails` / `genai-llm-proxy` / `genai-eval`.
+   - Routes each turn to Layer-3 standalone agents:
+     - `agents/polish-agent` (`:4010`) for article polishing/rewriting (with multi-turn style selection).
+     - `agents/calculator-agent` (`:4011`) for math/calculation (which calls `mcps/calculator-mcp:4020`).
+     - `agents/tenant-agent` (`:4005`) for `support-agent`, `coding-agent`, or `general-agent`.
+4. **Agent Invocation & Distributed Tracing**
+   - Propagates OTel `traceparent` to the target agent, which uses `@mini-genai/sdk` to invoke `genai-guardrails` (`:4001`) and `genai-gateway` (`:4000`) under the exact same `traceId`.

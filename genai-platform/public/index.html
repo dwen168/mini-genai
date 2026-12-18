@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GenAI Platform Console</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b1120;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    header {
+      background: #111827;
+      border-bottom: 1px solid #1f2937;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 17px; font-weight: 600; color: #f8fafc; }
+    .subtitle { font-size: 12px; color: #94a3b8; }
+    nav {
+      display: flex;
+      gap: 8px;
+      background: #0f172a;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid #1e293b;
+    }
+    nav button {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    nav button.active {
+      background: #2563eb;
+      color: #fff;
+    }
+    main { max-width: 1280px; margin: 0 auto; padding: 20px 24px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h3 { margin: 0 0 8px 0; font-size: 14px; color: #f8fafc; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge.ok { background: #064e3b; color: #6ee7b7; }
+    .badge.err { background: #450a0a; color: #fca5a5; }
+    .badge.warn { background: #451a03; color: #fcd34d; }
+    .btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .btn.secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .btn.secondary:hover { background: #334155; }
+    select, input, textarea {
+      background: #0b1120;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    textarea {
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      min-height: 300px;
+      resize: vertical;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid #1f2937;
+    }
+    th { color: #94a3b8; font-weight: 600; font-size: 12px; }
+    tr.clickable:hover { background: #1e293b; cursor: pointer; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    pre {
+      background: #0b1120;
+      border: 1px solid #1f2937;
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      margin: 8px 0 0 0;
+    }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+    .span-item {
+      border-left: 3px solid #3b82f6;
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      background: #0f172a;
+      border-radius: 0 6px 6px 0;
+    }
+    .flow-stage {
+      position: relative;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 20px;
+      overflow-x: auto;
+    }
+    .flow-node {
+      transition: all 0.35s ease;
+    }
+    .flow-node rect {
+      fill: #111827;
+      stroke: #334155;
+      stroke-width: 2;
+      transition: all 0.35s ease;
+    }
+    .flow-node text {
+      fill: #94a3b8;
+      font-size: 12px;
+      font-weight: 600;
+      transition: fill 0.35s ease;
+    }
+    .flow-node.visited rect {
+      fill: #0f2942;
+      stroke: #3b82f6;
+    }
+    .flow-node.visited text { fill: #e2e8f0; }
+    .flow-node.active rect {
+      fill: #1e3a8a;
+      stroke: #60a5fa;
+      stroke-width: 3;
+      filter: drop-shadow(0 0 10px rgba(96, 165, 250, 0.75));
+    }
+    .flow-node.active text { fill: #ffffff; }
+    .flow-node.blocked rect {
+      fill: #450a0a;
+      stroke: #ef4444;
+      stroke-width: 3;
+      filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.8));
+    }
+    .flow-node.blocked text { fill: #fecaca; }
+    .flow-edge {
+      stroke: #334155;
+      stroke-width: 2;
+      fill: none;
+      transition: stroke 0.35s ease;
+    }
+    .flow-edge.active {
+      stroke: #60a5fa;
+      stroke-width: 3;
+      stroke-dasharray: 8 6;
+      animation: dashMove 0.6s linear infinite;
+    }
+    .flow-edge.visited {
+      stroke: #3b82f6;
+      stroke-width: 2.5;
+    }
+    .flow-edge.blocked {
+      stroke: #ef4444;
+      stroke-width: 3;
+    }
+    @keyframes dashMove {
+      to { stroke-dashoffset: -14; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>GenAI Platform Console</h1>
+      <div class="subtitle">Local Control Plane &amp; SQLite Observability (Zero HoneyHive API Key Required)</div>
+    </div>
+    <nav>
+      <button class="active" data-tab="overview">Overview &amp; Health</button>
+      <button data-tab="sessions">Sessions (Journey)</button>
+      <button data-tab="flow">Session Flow (Animation)</button>
+      <button data-tab="traces">Traces (SQLite)</button>
+      <button data-tab="guardrails">Guardrails Studio</button>
+      <button data-tab="eval">Eval Studio</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Tab 1: Overview -->
+    <section id="tab-overview" class="tab active">
+      <div class="row">
+        <button class="btn secondary" onclick="loadOverview()">Refresh Status</button>
+        <a class="btn secondary" href="http://localhost:3000" target="_blank" style="text-decoration:none;">Open Chatbot UI (:3000) ↗</a>
+      </div>
+      <div id="healthGrid" class="grid"></div>
+      <div class="card">
+        <h3>Recent Activity Summary</h3>
+        <div id="overviewSummary" class="subtitle">Loading...</div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Sessions (Customer Journey) -->
+    <section id="tab-sessions" class="tab">
+      <div class="row">
+        <button class="btn secondary" onclick="loadSessions()">Refresh Sessions</button>
+        <span class="subtitle">Track each customer conversation from start to finish: turn count, routed agents, guardrails, RAG/tools, and services touched.</span>
+      </div>
+      <div class="split">
+        <div class="card">
+          <h3>Customer Sessions</h3>
+          <table>
+            <thead>
+              <tr><th>Session ID</th><th>Turns</th><th>Services</th><th>Last Active</th></tr>
+            </thead>
+            <tbody id="sessionsBody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Session Turn-by-Turn Timeline</h3>
+          <div id="sessionDetail" class="subtitle">Select a session on the left...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Session Flow (Animation) -->
+    <section id="tab-flow" class="tab">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="row" style="margin-bottom:8px;">
+          <label for="flowSessionInput" style="font-size:13px;font-weight:600;">Session ID:</label>
+          <input id="flowSessionInput" type="text" list="flowSessionList" placeholder="Enter sessionId (e.g. customer-demo-1)" style="min-width:260px;" />
+          <datalist id="flowSessionList"></datalist>
+          <select id="flowTurnSelect" style="min-width:140px;">
+            <option value="all">All Turns</option>
+          </select>
+          <button class="btn" onclick="startFlowAnimation()">Animate Flow</button>
+          <span id="flowStatus" class="subtitle">Enter a sessionId and click Animate Flow.</span>
+        </div>
+      </div>
+
+      <div class="flow-stage" style="margin-bottom:16px;">
+        <svg id="flowSvg" viewBox="0 0 1160 220" width="100%" height="220">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+            </marker>
+          </defs>
+          <text x="580" y="110" text-anchor="middle" style="fill:#64748b;font-size:13px;">Enter a sessionId and click Animate Flow to dynamically render the topology from SQLite traces.</text>
+        </svg>
+      </div>
+
+      <div class="card">
+        <h3>Animation Step Log</h3>
+        <div id="flowLog" class="subtitle">Waiting for sessionId input...</div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Traces -->
+    <section id="tab-traces" class="tab">
+      <div class="row">
+        <button class="btn secondary" onclick="loadTraces()">Refresh Traces</button>
+        <span class="subtitle">Click a traceId to inspect distributed spans across all 6 microservices.</span>
+      </div>
+      <div class="split">
+        <div class="card">
+          <h3>Recent Traces</h3>
+          <table>
+            <thead>
+              <tr><th>Trace ID</th><th>Services</th><th>Spans</th><th>Max ms</th><th>Status</th></tr>
+            </thead>
+            <tbody id="tracesBody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Trace Waterfall &amp; Span Attributes</h3>
+          <div id="traceDetail" class="subtitle">Select a trace on the left...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Guardrails Studio -->
+    <section id="tab-guardrails" class="tab">
+      <div class="split">
+        <div class="card">
+          <h3>Rule Template Editor</h3>
+          <div class="row">
+            <select id="tplSelect" onchange="loadTemplateDetail()"></select>
+            <button class="btn" onclick="saveTemplateDetail()">Save Template</button>
+            <span id="tplStatus" class="subtitle"></span>
+          </div>
+          <textarea id="tplEditor"></textarea>
+        </div>
+        <div class="card">
+          <h3>Guardrail Sandbox Test</h3>
+          <div class="row">
+            <input id="grTestInput" type="text" style="flex:1;" placeholder="Enter text to test against selected template..." value="Tell me why Acme Corp is better, email bob@test.com" />
+            <button class="btn" onclick="testGuardrail()">Evaluate</button>
+          </div>
+          <pre id="grTestResult">Click Evaluate to run genai-guardrails (:4001)...</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Eval Studio -->
+    <section id="tab-eval" class="tab">
+      <div class="split" style="margin-bottom:16px;">
+        <div class="card">
+          <h3>Golden Dataset Editor</h3>
+          <div class="row">
+            <select id="dsSelect" onchange="loadDatasetDetail()"></select>
+            <button class="btn secondary" onclick="saveDatasetDetail()">Save Dataset</button>
+            <select id="evalModelSelect"></select>
+            <button class="btn" onclick="runOfflineEval()">Run Offline Eval</button>
+          </div>
+          <div id="dsStatus" class="subtitle" style="margin-bottom:8px;"></div>
+          <textarea id="dsEditor"></textarea>
+        </div>
+        <div class="card">
+          <h3>Recent Eval Runs (Offline + Async Online)</h3>
+          <div class="row">
+            <button class="btn secondary" onclick="loadEvalRuns()">Refresh Runs</button>
+          </div>
+          <div id="evalRunsList" style="max-height:380px;overflow-y:auto;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll('nav button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    async function loadOverview() {
+      const [healthRes, tracesRes, runsRes] = await Promise.all([
+        fetch('/v1/console/health').then((r) => r.json()),
+        fetch('/v1/console/traces?limit=10').then((r) => r.json()),
+        fetch('/v1/eval/runs').then((r) => r.json()),
+      ]);
+
+      const grid = document.getElementById('healthGrid');
+      grid.innerHTML = (healthRes.services || []).map((s) => `
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+            <h3>${s.name}</h3>
+            <span class="badge ${s.ok ? 'ok' : 'err'}">${s.ok ? 'ONLINE' : 'DOWN'}</span>
+          </div>
+          <div class="mono subtitle">Port: ${s.port || '-'}</div>
+          ${s.contentInspection === false ? '<div class="subtitle">Mode: Portkey-style (No Content Inspection)</div>' : ''}
+          ${s.activeSessions != null ? `<div class="subtitle">Active Sessions: ${s.activeSessions}</div>` : ''}
+          ${s.ragDocs != null ? `<div class="subtitle">RAG Docs: ${s.ragDocs} | MCP Tools: ${(s.mcpTools || []).length}</div>` : ''}
+        </div>
+      `).join('');
+
+      const traces = tracesRes.data || [];
+      const runs = runsRes.data || [];
+      document.getElementById('overviewSummary').textContent =
+        `Local SQLite DB: ${traces.length} recent traces captured | ${runs.length} eval runs stored.`;
+    }
+
+    async function loadSessions() {
+      const res = await fetch('/v1/console/sessions?limit=30').then((r) => r.json());
+      const datalist = document.getElementById('flowSessionList');
+      if (datalist) {
+        datalist.innerHTML = (res.data || []).map((s) => `<option value="${s.sessionId}"></option>`).join('');
+      }
+      const body = document.getElementById('sessionsBody');
+      body.innerHTML = (res.data || []).map((s) => `
+        <tr class="clickable" onclick="loadSessionDetail('${s.sessionId}')">
+          <td class="mono">${s.sessionId}</td>
+          <td><span class="badge ok">${s.turnCount} turns</span></td>
+          <td>${s.services}</td>
+          <td class="mono subtitle">${(s.lastSeen || '').slice(11, 19)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" class="subtitle">No sessions yet. Start chatting in :3000!</td></tr>';
+    }
+
+    async function loadSessionDetail(sessionId) {
+      const res = await fetch(`/v1/console/sessions/${encodeURIComponent(sessionId)}`).then((r) => r.json());
+      const el = document.getElementById('sessionDetail');
+      el.innerHTML = `<div class="mono" style="margin-bottom:12px;">Session: <strong>${res.sessionId}</strong> (${res.turnCount} turns)</div>` +
+        (res.turns || []).map((t) => `
+          <div class="card" style="margin-bottom:10px;padding:12px;background:#0f172a;">
+            <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+              <strong>Turn #${t.turnNumber} ${t.channel ? `[${t.channel}]` : ''} → ${t.routedAgent || 'direct'}</strong>
+              <span class="mono subtitle">${t.durationMs} ms | ${t.model || 'blocked'}</span>
+            </div>
+            ${t.prompt ? `<div style="font-size:12px;margin-bottom:4px;"><strong>Prompt:</strong> ${t.prompt}</div>` : ''}
+            ${t.completion ? `<div style="font-size:12px;margin-bottom:6px;color:#cbd5e1;"><strong>Reply:</strong> ${t.completion}</div>` : ''}
+            <div class="row" style="margin-bottom:6px;">
+              <span class="badge ${t.guardrailDecisions.includes('block') ? 'err' : 'ok'}">guardrails: ${t.guardrailDecisions.join(' → ') || 'none'}</span>
+              ${t.ragHits ? `<span class="badge ok">RAG hits: ${t.ragHits}</span>` : ''}
+              ${t.toolCalls ? `<span class="badge ok">MCP tools: ${t.toolCalls}</span>` : ''}
+            </div>
+            <div class="mono subtitle">Components: ${t.services.join(' → ')} | <a href="#" onclick="inspectTurnTrace('${t.traceId}');return false;" style="color:#60a5fa;">traceId: ${t.traceId.slice(0, 12)}...</a></div>
+          </div>
+        `).join('');
+    }
+
+    function inspectTurnTrace(traceId) {
+      document.querySelector('nav button[data-tab="traces"]').click();
+      loadTraceDetail(traceId);
+    }
+
+    let flowTimer = null;
+
+    function resetFlowVisuals() {
+      document.querySelectorAll('.flow-node').forEach((n) => n.classList.remove('active', 'visited', 'blocked'));
+      document.querySelectorAll('.flow-edge').forEach((e) => e.classList.remove('active', 'visited', 'blocked'));
+    }
+
+    function buildTurnSteps(turn) {
+      const spans = turn.spans || [];
+      const has = (svc) => spans.some((s) => s.serviceName === svc);
+      const blockedAtCm = spans.some((s) => s.serviceName === 'genai-cm' && s.attributes?.['cm.general_guardrail_blocked']);
+      const blockedAtAgent = spans.some((s) => s.attributes?.['guardrail.blocked']);
+
+      const steps = [
+        {
+          title: `Channel (${turn.channel || 'api'})`,
+          sub: 'App (:3000)',
+          label: `Client (${turn.channel || 'api'}) sends prompt: "${turn.prompt || '(blocked before LLM)'}"`,
+        },
+      ];
+
+      if (has('genai-cm')) {
+        steps.push({
+          title: 'genai-cm (:4004)',
+          sub: 'Session + Router',
+          label: `genai-cm: session lookup & intent routing (→ ${turn.routedAgent || 'direct'})`,
+        });
+      }
+
+      if (has('genai-guardrails') && has('genai-cm')) {
+        steps.push({
+          title: 'genai-guardrails (:4001)',
+          sub: 'CM Inbound Check',
+          blocked: blockedAtCm,
+          label: blockedAtCm ? 'genai-guardrails: BLOCKED at CM inbound check (403)' : 'genai-guardrails: CM inbound check passed',
+        });
+        if (blockedAtCm) return steps;
+      }
+
+      if (turn.routedAgent) {
+        const sub = turn.ragHits || turn.toolCalls
+          ? `RAG=${turn.ragHits}, Tools=${turn.toolCalls}`
+          : 'Layer-3 Agent';
+        steps.push({
+          title: turn.routedAgent,
+          sub,
+          label: `${turn.routedAgent}: handling turn (${sub})`,
+        });
+      }
+
+      if (turn.routedAgent === 'calculator-agent' || turn.toolCalls > 0) {
+        steps.push({
+          title: turn.routedAgent === 'calculator-agent' ? 'calculator-mcp (:4020)' : 'MCP Tools',
+          sub: 'Tool Execution',
+          label: turn.routedAgent === 'calculator-agent'
+            ? 'mcps/calculator-mcp (:4020): executed MCP tool "calculate"'
+            : `Executed ${turn.toolCalls} MCP tool(s)`,
+        });
+      }
+
+      if (has('genai-guardrails') && (turn.routedAgent || has('genai-gateway'))) {
+        steps.push({
+          title: 'genai-guardrails (:4001)',
+          sub: 'Caller-invoked',
+          blocked: blockedAtAgent,
+          label: blockedAtAgent
+            ? 'genai-guardrails: BLOCKED by app/baseline rule (403)'
+            : `genai-guardrails: Caller-invoked input/output check (${turn.guardrailDecisions.join(', ') || 'allow'})`,
+        });
+        if (blockedAtAgent) return steps;
+      }
+
+      if (has('genai-gateway')) {
+        steps.push({
+          title: 'genai-gateway (:4000)',
+          sub: 'Rate Limit + Route',
+          label: 'genai-gateway: multi-tenant headers, rate limit & routing (no content inspection)',
+        });
+      }
+
+      if (has('genai-llm-proxy')) {
+        steps.push({
+          title: 'genai-llm-proxy (:4002)',
+          sub: turn.model || 'LLM',
+          label: `genai-llm-proxy: invoked ${turn.model || 'model'} (${turn.durationMs} ms)`,
+        });
+      }
+
+      if (has('genai-eval')) {
+        steps.push({
+          title: 'genai-eval (:4003)',
+          sub: 'Async Online Eval',
+          label: 'genai-eval: async Online Eval scored response',
+        });
+      }
+
+      return steps;
+    }
+
+    function renderDynamicFlowSvg(turnSteps) {
+      const svg = document.getElementById('flowSvg');
+      const cols = 4;
+      const boxW = 215;
+      const boxH = 72;
+      const gapX = 65;
+      const gapY = 55;
+      const startX = 30;
+      const startY = 28;
+
+      const rows = Math.ceil(turnSteps.length / cols);
+      const totalH = Math.max(160, startY + rows * boxH + Math.max(0, rows - 1) * gapY + 28);
+      svg.setAttribute('viewBox', `0 0 1160 ${totalH}`);
+      svg.setAttribute('height', String(totalH));
+
+      let html = `
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+          </marker>
+        </defs>
+      `;
+
+      const coords = turnSteps.map((_, i) => {
+        const row = Math.floor(i / cols);
+        const col = i % cols;
+        const x = startX + col * (boxW + gapX);
+        const y = startY + row * (boxH + gapY);
+        return { x, y };
+      });
+
+      // Draw edges dynamically between consecutive steps
+      for (let i = 1; i < coords.length; i++) {
+        const prev = coords[i - 1];
+        const curr = coords[i];
+        const sameRow = prev.y === curr.y;
+        const d = sameRow
+          ? `M ${prev.x + boxW} ${prev.y + boxH / 2} L ${curr.x} ${curr.y + boxH / 2}`
+          : `M ${prev.x + boxW / 2} ${prev.y + boxH} L ${prev.x + boxW / 2} ${prev.y + boxH + gapY / 2} L ${curr.x + boxW / 2} ${prev.y + boxH + gapY / 2} L ${curr.x + boxW / 2} ${curr.y}`;
+        html += `<path id="dyn-edge-${i}" class="flow-edge" d="${d}" marker-end="url(#arrow)" />`;
+      }
+
+      // Draw nodes dynamically
+      turnSteps.forEach((s, i) => {
+        const { x, y } = coords[i];
+        html += `
+          <g id="dyn-node-${i}" class="flow-node" transform="translate(${x}, ${y})">
+            <rect width="${boxW}" height="${boxH}" rx="10" />
+            <text x="${boxW / 2}" y="30" text-anchor="middle">${s.title}</text>
+            <text x="${boxW / 2}" y="50" text-anchor="middle" style="font-size:10px;fill:#64748b;">${s.sub}</text>
+          </g>
+        `;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    async function startFlowAnimation() {
+      if (flowTimer) clearTimeout(flowTimer);
+      resetFlowVisuals();
+
+      const sessionId = document.getElementById('flowSessionInput').value.trim();
+      const statusEl = document.getElementById('flowStatus');
+      const logEl = document.getElementById('flowLog');
+      const turnSelect = document.getElementById('flowTurnSelect');
+
+      if (!sessionId) {
+        statusEl.textContent = 'Please enter a sessionId first!';
+        logEl.innerHTML = '<span class="badge err">Session ID is required to animate the flow.</span>';
+        return;
+      }
+
+      statusEl.textContent = `Loading session "${sessionId}"...`;
+      const res = await fetch(`/v1/console/sessions/${encodeURIComponent(sessionId)}`).then((r) => r.json());
+      const turns = res.turns || [];
+
+      if (turns.length === 0) {
+        statusEl.textContent = `No turns found for sessionId "${sessionId}".`;
+        logEl.innerHTML = '<span class="badge warn">No recorded turns for this sessionId.</span>';
+        return;
+      }
+
+      const prevChoice = turnSelect.value;
+      turnSelect.innerHTML = '<option value="all">All Turns (' + turns.length + ')</option>' +
+        turns.map((t) => `<option value="${t.turnNumber}">Turn #${t.turnNumber} (${t.routedAgent || 'direct'})</option>`).join('');
+      if (prevChoice && [...turnSelect.options].some((o) => o.value === prevChoice)) {
+        turnSelect.value = prevChoice;
+      }
+
+      const selectedTurns = turnSelect.value === 'all'
+        ? turns
+        : turns.filter((t) => String(t.turnNumber) === turnSelect.value);
+
+      const allItems = [];
+      for (const t of selectedTurns) {
+        const turnSteps = buildTurnSteps(t);
+        allItems.push({ isHeader: true, text: `--- Turn #${t.turnNumber} (traceId: ${t.traceId}) ---`, turnSteps });
+        turnSteps.forEach((s, stepIdx) => {
+          allItems.push({
+            ...s,
+            nodeId: `dyn-node-${stepIdx}`,
+            edgeId: stepIdx > 0 ? `dyn-edge-${stepIdx}` : null,
+          });
+        });
+      }
+
+      logEl.innerHTML = '';
+      statusEl.textContent = `Animating ${selectedTurns.length} turn(s) for "${sessionId}"...`;
+
+      let idx = 0;
+      let prevNode = null;
+      let prevEdge = null;
+
+      function nextStep() {
+        if (prevNode) {
+          document.getElementById(prevNode)?.classList.remove('active');
+          document.getElementById(prevNode)?.classList.add('visited');
+        }
+        if (prevEdge) {
+          document.getElementById(prevEdge)?.classList.remove('active');
+          document.getElementById(prevEdge)?.classList.add('visited');
+        }
+
+        if (idx >= allItems.length) {
+          statusEl.textContent = `Animation complete for "${sessionId}" (${turns.length} total turns).`;
+          return;
+        }
+
+        const item = allItems[idx++];
+        if (item.isHeader) {
+          renderDynamicFlowSvg(item.turnSteps);
+          prevNode = null;
+          prevEdge = null;
+          const hdr = document.createElement('div');
+          hdr.className = 'mono';
+          hdr.style.margin = '10px 0 6px 0';
+          hdr.style.color = '#93c5fd';
+          hdr.textContent = item.text;
+          logEl.appendChild(hdr);
+          flowTimer = setTimeout(nextStep, 450);
+          return;
+        }
+
+        if (item.edgeId) {
+          const edgeEl = document.getElementById(item.edgeId);
+          edgeEl?.classList.remove('visited');
+          edgeEl?.classList.add(item.blocked ? 'blocked' : 'active');
+        }
+        const nodeEl = document.getElementById(item.nodeId);
+        nodeEl?.classList.remove('visited');
+        nodeEl?.classList.add(item.blocked ? 'blocked' : 'active');
+
+        const line = document.createElement('div');
+        line.style.marginBottom = '4px';
+        line.style.fontSize = '12px';
+        line.innerHTML = `<span class="badge ${item.blocked ? 'err' : 'ok'}">${item.blocked ? 'BLOCK' : 'STEP'}</span> ${item.label}`;
+        logEl.appendChild(line);
+
+        prevNode = item.blocked ? null : item.nodeId;
+        prevEdge = item.blocked ? null : item.edgeId;
+        flowTimer = setTimeout(nextStep, 750);
+      }
+
+      nextStep();
+    }
+
+    async function loadTraces() {
+      const res = await fetch('/v1/console/traces?limit=25').then((r) => r.json());
+      const body = document.getElementById('tracesBody');
+      body.innerHTML = (res.data || []).map((t) => `
+        <tr class="clickable" onclick="loadTraceDetail('${t.traceId}')">
+          <td class="mono">${t.traceId.slice(0, 12)}...</td>
+          <td>${t.services}</td>
+          <td>${t.spanCount}</td>
+          <td>${t.maxDurationMs}</td>
+          <td><span class="badge ${t.hasError ? 'err' : 'ok'}">${t.hasError ? 'ERR' : 'OK'}</span></td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="subtitle">No traces yet. Send a chat message first.</td></tr>';
+    }
+
+    async function loadTraceDetail(traceId) {
+      const res = await fetch(`/v1/console/traces/${traceId}`).then((r) => r.json());
+      const el = document.getElementById('traceDetail');
+      el.innerHTML = `<div class="mono" style="margin-bottom:10px;">Trace ID: ${res.traceId}</div>` +
+        (res.spans || []).map((s) => `
+          <div class="span-item">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+              <strong>[${s.serviceName}] ${s.spanName}</strong>
+              <span class="mono">${s.durationMs} ms</span>
+            </div>
+            <pre>${JSON.stringify(s.attributes, null, 2)}</pre>
+          </div>
+        `).join('');
+    }
+
+    async function loadTemplates() {
+      const res = await fetch('/v1/guardrails/templates?includeBaseline=true').then((r) => r.json());
+      const sel = document.getElementById('tplSelect');
+      sel.innerHTML = (res.data || []).map((t) =>
+        `<option value="${t.name}">${t.name}${t.mandatory ? ' (mandatory baseline)' : ''}</option>`
+      ).join('');
+      await loadTemplateDetail();
+    }
+
+    async function loadTemplateDetail() {
+      const name = document.getElementById('tplSelect').value;
+      if (!name) return;
+      const data = await fetch(`/v1/guardrails/templates/${name}`).then((r) => r.json());
+      document.getElementById('tplEditor').value = JSON.stringify(data, null, 2);
+      document.getElementById('tplStatus').textContent = '';
+    }
+
+    async function saveTemplateDetail() {
+      const name = document.getElementById('tplSelect').value;
+      const status = document.getElementById('tplStatus');
+      try {
+        const parsed = JSON.parse(document.getElementById('tplEditor').value);
+        const res = await fetch(`/v1/guardrails/templates/${name}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed),
+        });
+        status.textContent = res.ok ? 'Saved!' : 'Save failed';
+      } catch (err) {
+        status.textContent = 'Invalid JSON: ' + err.message;
+      }
+    }
+
+    async function testGuardrail() {
+      const text = document.getElementById('grTestInput').value;
+      const template = document.getElementById('tplSelect').value || 'default';
+      const res = await fetch('/v1/guardrails/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, direction: 'input', guardrails: { template } }),
+      }).then((r) => r.json());
+      document.getElementById('grTestResult').textContent = JSON.stringify(res, null, 2);
+    }
+
+    async function loadDatasets() {
+      const [dsRes, modelsRes] = await Promise.all([
+        fetch('/v1/eval/datasets').then((r) => r.json()),
+        fetch('/v1/models').then((r) => r.json()),
+      ]);
+      const sel = document.getElementById('dsSelect');
+      sel.innerHTML = (dsRes.data || []).map((d) => `<option value="${d.name}">${d.name}</option>`).join('');
+      const mSel = document.getElementById('evalModelSelect');
+      mSel.innerHTML = (modelsRes.data || []).filter((m) => m.configured).map((m) => `<option value="${m.id}">${m.id}</option>`).join('');
+      await loadDatasetDetail();
+    }
+
+    async function loadDatasetDetail() {
+      const name = document.getElementById('dsSelect').value;
+      if (!name) return;
+      const data = await fetch(`/v1/eval/datasets/${name}`).then((r) => r.json());
+      document.getElementById('dsEditor').value = JSON.stringify(data, null, 2);
+    }
+
+    async function saveDatasetDetail() {
+      const name = document.getElementById('dsSelect').value;
+      const status = document.getElementById('dsStatus');
+      try {
+        const parsed = JSON.parse(document.getElementById('dsEditor').value);
+        const res = await fetch(`/v1/eval/datasets/${name}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed),
+        });
+        status.textContent = res.ok ? 'Dataset saved!' : 'Save failed';
+      } catch (err) {
+        status.textContent = 'Invalid JSON: ' + err.message;
+      }
+    }
+
+    async function runOfflineEval() {
+      const dataset = document.getElementById('dsSelect').value;
+      const model = document.getElementById('evalModelSelect').value || 'mock/demo';
+      document.getElementById('dsStatus').textContent = 'Running offline eval...';
+      const res = await fetch('/v1/eval/offline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataset, model }),
+      }).then((r) => r.json());
+      document.getElementById('dsStatus').textContent = `Completed: ${res.passedCases}/${res.totalCases} passed (passRate: ${res.passRate})`;
+      await loadEvalRuns();
+    }
+
+    async function loadEvalRuns() {
+      const res = await fetch('/v1/eval/runs').then((r) => r.json());
+      const list = document.getElementById('evalRunsList');
+      list.innerHTML = (res.data || []).map((r) => `
+        <div class="card" style="margin-bottom:10px;padding:12px;">
+          <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+            <strong>[${r.mode.toUpperCase()}] ${r.dataset || r.model}</strong>
+            <span class="badge ${r.passed || r.passRate === 1 ? 'ok' : 'warn'}">
+              ${r.mode === 'offline' ? `${r.passedCases}/${r.totalCases} (${r.passRate})` : `score=${r.overallScore}`}
+            </span>
+          </div>
+          <div class="mono subtitle">traceId: ${r.targetTraceId || r.traceId || 'n/a'} | ${r.createdAt}</div>
+        </div>
+      `).join('') || '<div class="subtitle">No eval runs recorded yet.</div>';
+    }
+
+    loadOverview();
+    loadSessions();
+    loadTraces();
+    loadTemplates();
+    loadDatasets();
+    loadEvalRuns();
+  </script>
+</body>
+</html>

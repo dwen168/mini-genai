@@ -7,6 +7,7 @@ import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { config } from '../config.js';
 import { createRequestLogger } from './requestLogger.js';
 import { evaluateOfflineCase, evaluateOnlineEvent } from '../eval/evaluators.js';
+import { insertEvalRun, listEvalRuns } from '../db/localDb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATASETS_DIR = path.join(__dirname, '../eval/datasets');
@@ -17,15 +18,47 @@ const GATEWAY_URL = `http://localhost:${config.services.gatewayPort}`;
 const GUARDRAILS_URL = config.services.guardrailsUrl;
 const tracer = trace.getTracer(SERVICE_NAME);
 
-const evalRuns = [];
+function safeDatasetName(name) {
+  return String(name || 'chatbot-golden').replace(/[^a-zA-Z0-9_-]/g, '');
+}
 
 function loadDataset(name) {
-  const safeName = String(name || 'chatbot-golden').replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeName = safeDatasetName(name);
   const filePath = path.join(DATASETS_DIR, `${safeName}.json`);
   if (!fs.existsSync(filePath)) {
     throw new Error(`Eval dataset "${name}" not found`);
   }
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+function listDatasets() {
+  return fs
+    .readdirSync(DATASETS_DIR)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => {
+      const data = JSON.parse(fs.readFileSync(path.join(DATASETS_DIR, f), 'utf8'));
+      return {
+        name: data.name,
+        description: data.description || '',
+        caseCount: Array.isArray(data.cases) ? data.cases.length : 0,
+      };
+    });
+}
+
+function saveDataset(name, payload) {
+  const safeName = safeDatasetName(name);
+  if (!safeName) throw new Error('Invalid dataset name');
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.cases)) {
+    throw new Error('Dataset payload must be an object with a "cases" array');
+  }
+  const normalized = {
+    name: safeName,
+    description: payload.description || '',
+    guardrails: payload.guardrails || {},
+    cases: payload.cases,
+  };
+  fs.writeFileSync(path.join(DATASETS_DIR, `${safeName}.json`), JSON.stringify(normalized, null, 2) + '\n', 'utf8');
+  return normalized;
 }
 
 const app = express();
@@ -42,11 +75,32 @@ app.get('/health', (_req, res) => {
   });
 });
 
+app.get('/v1/eval/datasets', (_req, res) => {
+  res.json({ object: 'list', data: listDatasets() });
+});
+
+app.get('/v1/eval/datasets/:name', (req, res) => {
+  try {
+    res.json(loadDataset(req.params.name));
+  } catch (err) {
+    res.status(404).json({ error: { message: err.message } });
+  }
+});
+
+app.put('/v1/eval/datasets/:name', (req, res) => {
+  try {
+    res.json(saveDataset(req.params.name, req.body));
+  } catch (err) {
+    res.status(400).json({ error: { message: err.message } });
+  }
+});
+
 app.get('/v1/eval/runs', (_req, res) => {
+  const runs = listEvalRuns(50);
   res.json({
     object: 'list',
-    total: evalRuns.length,
-    data: evalRuns.slice(-50).reverse(),
+    total: runs.length,
+    data: runs,
   });
 });
 
@@ -145,7 +199,17 @@ app.post('/v1/eval/offline', async (req, res) => {
         createdAt: new Date().toISOString(),
         results,
       };
-      evalRuns.push(summary);
+      insertEvalRun({
+        runId: summary.runId,
+        mode: 'offline',
+        dataset: summary.dataset,
+        model: summary.model,
+        targetTraceId: traceId,
+        passed: passedCases === cases.length,
+        score: passRate,
+        summary,
+        createdAt: summary.createdAt,
+      });
 
       return res.json(summary);
     } catch (err) {
@@ -189,7 +253,17 @@ app.post('/v1/eval/online', async (req, res) => {
         ...evalResult,
         createdAt: new Date().toISOString(),
       };
-      evalRuns.push(record);
+      insertEvalRun({
+        runId: record.runId,
+        mode: 'online',
+        dataset: null,
+        model: record.model,
+        targetTraceId: record.targetTraceId,
+        passed: record.passed,
+        score: record.overallScore,
+        summary: record,
+        createdAt: record.createdAt,
+      });
 
       return res.status(202).json(record);
     } catch (err) {

@@ -6,7 +6,7 @@
 - Ollama (optional, for local models — `genai-llm-proxy` auto-discovers installed Ollama models)
 - OpenAI / Google Gemini / HoneyHive API keys (optional — `mock/demo` works out of the box)
 
-## 1. Configure & Start `genai-platform` (6 Microservices)
+## 1. Configure & Start `genai-platform` (5 Shared PaaS Microservices)
 
 ```bash
 cd genai-platform
@@ -15,13 +15,22 @@ npm install
 npm start
 ```
 
-`npm start` launches all 6 independent processes via [startAll.js](../genai-platform/src/startAll.js):
-- `genai-gateway` on `http://localhost:4000` (Portkey-style: multi-tenant headers, rate limits, retry/fallback, no content inspection)
-- `genai-guardrails` on `http://localhost:4001` (caller-invoked guardrails)
+`npm start` launches the 5 shared PaaS services via [startAll.js](../genai-platform/src/startAll.js):
+- `genai-gateway` on `http://localhost:4000` (Portkey-style + Platform Console UI)
+- `genai-guardrails` on `http://localhost:4001` (caller-invoked guardrails, L1 + L2 `llm_judge`)
 - `genai-llm-proxy` on `http://localhost:4002` (provider routing + retry/fallback)
 - `genai-eval` on `http://localhost:4003` (offline + async online eval)
 - `genai-cm` on `http://localhost:4004` (Conversation Manager)
-- `genai-agent` on `http://localhost:4005` (Tenant Agent Runtime: RAG + MCP tools)
+
+## 1b. Start Standalone Agents (`agents/`) & MCP Servers (`mcps/`)
+
+In separate terminals:
+```bash
+cd mcps/calculator-mcp && npm install && npm start      # Port 4020
+cd agents/tenant-agent && npm install && npm start      # Port 4005 (support/coding/general)
+cd agents/polish-agent && npm install && npm start      # Port 4010 (article polish)
+cd agents/calculator-agent && npm install && npm start  # Port 4011 (uses calculator-mcp)
+```
 
 You can also run each service individually in separate terminals:
 ```bash
@@ -80,4 +89,11 @@ SESSION_ID=shared-demo npm run cli
 5. **Offline & Online Eval**:
    - Run offline regression suite: `curl -X POST http://localhost:4000/v1/eval/offline -H "Content-Type: application/json" -d '{"dataset":"chatbot-golden","model":"mock/demo"}'`
    - Inspect live async online evals: `curl http://localhost:4000/v1/eval/runs`
-6. **Distributed Trace Inspection**: Search the `traceId` in your console logs or HoneyHive dashboard to see spans across `genai-cm`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, and `genai-eval`.
+6. **Platform Console UI & Distributed Trace Inspection**:
+   - Open **`http://localhost:4000/`** (no HoneyHive API key needed — backed by local **SQLite** `genai-platform/data/platform.db`):
+     - **Overview & Health**: Live status of all 5 PaaS microservices and `agents/tenant-agent`.
+     - **Sessions (Journey)**: Track any customer `sessionId` turn-by-turn (routed agents, guardrails, RAG/MCP hits, and components touched).
+     - **Session Flow (Animation)**: Enter a `sessionId` to dynamically generate and animate the exact component flow from SQLite traces.
+     - **Traces (SQLite)**: Click any `traceId` to inspect spans across `genai-cm`, `genai-guardrails`, `genai-gateway`, `genai-llm-proxy`, and `genai-eval`.
+     - **Guardrails Studio**: Edit `baseline`, `default`, `customer-support` rules and test in the sandbox.
+     - **Eval Studio**: Edit `chatbot-golden`, run Offline Eval, and inspect Offline + Async Online Eval scores.

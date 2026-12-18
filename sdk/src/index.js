@@ -60,10 +60,11 @@ export class GenAIPlatformClient {
     /**
      * Runs the centralised guardrail engine directly (caller-invoked) without invoking an LLM.
      */
-    evaluate: ({ messages, text, direction = 'input', sessionId = 'default-session', guardrails } = {}) => {
+    evaluate: ({ messages, text, direction = 'input', sessionId = 'default-session', guardrails, traceparent } = {}) => {
       const effectiveGuardrails = this._mergeGuardrails(guardrails);
       return this._request('/v1/guardrails/evaluate', {
         method: 'POST',
+        headers: traceparent ? { traceparent } : {},
         body: JSON.stringify({
           messages,
           text,
@@ -123,6 +124,7 @@ export class GenAIPlatformClient {
       sessionId = 'default-session',
       guardrails,
       skipGuardrails = false,
+      traceparent,
     } = {}) => {
       let outboundMessages = messages;
       let inputMeta = null;
@@ -133,6 +135,7 @@ export class GenAIPlatformClient {
           direction: 'input',
           sessionId,
           guardrails,
+          traceparent,
         });
         if (!inputRes.ok || !inputRes.data.allowed) {
           return {
@@ -154,6 +157,7 @@ export class GenAIPlatformClient {
 
       const gwRes = await this._request('/v1/chat/completions', {
         method: 'POST',
+        headers: traceparent ? { traceparent } : {},
         body: JSON.stringify({
           model,
           fallbackModel,
@@ -174,6 +178,7 @@ export class GenAIPlatformClient {
         direction: 'output',
         sessionId,
         guardrails,
+        traceparent,
       });
 
       if (!outputRes.ok || !outputRes.data.allowed) {

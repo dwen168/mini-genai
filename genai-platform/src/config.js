@@ -14,6 +14,9 @@ export const config = {
     evalUrl: process.env.EVAL_URL || 'http://localhost:4003',
     cmUrl: process.env.CM_URL || 'http://localhost:4004',
     agentUrl: process.env.AGENT_URL || 'http://localhost:4005',
+    polishAgentUrl: process.env.POLISH_AGENT_URL || 'http://localhost:4010',
+    calculatorAgentUrl: process.env.CALCULATOR_AGENT_URL || 'http://localhost:4011',
+    calculatorMcpUrl: process.env.CALCULATOR_MCP_URL || 'http://localhost:4020',
   },
   gateway: {
     rateLimitRpm: Number(process.env.GATEWAY_RATE_LIMIT_RPM || 60),

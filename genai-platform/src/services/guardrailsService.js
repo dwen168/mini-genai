@@ -3,7 +3,7 @@ import cors from 'cors';
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { config } from '../config.js';
 import { runInputGuardrails, runOutputGuardrails } from '../guardrails/engine.js';
-import { listTemplates } from '../guardrails/policyLoader.js';
+import { listTemplates, getTemplate, saveTemplate } from '../guardrails/policyLoader.js';
 import { createRequestLogger } from './requestLogger.js';
 
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-guardrails';
@@ -24,11 +24,29 @@ app.get('/health', (_req, res) => {
   });
 });
 
-app.get('/v1/guardrails/templates', (_req, res) => {
+app.get('/v1/guardrails/templates', (req, res) => {
+  const includeBaseline = req.query.includeBaseline === 'true';
   res.json({
     object: 'list',
-    data: listTemplates(),
+    data: listTemplates({ includeBaseline }),
   });
+});
+
+app.get('/v1/guardrails/templates/:name', (req, res) => {
+  try {
+    res.json(getTemplate(req.params.name));
+  } catch (err) {
+    res.status(404).json({ error: { message: err.message } });
+  }
+});
+
+app.put('/v1/guardrails/templates/:name', (req, res) => {
+  try {
+    const saved = saveTemplate(req.params.name, req.body);
+    res.json(saved);
+  } catch (err) {
+    res.status(400).json({ error: { message: err.message } });
+  }
 });
 
 app.post('/v1/guardrails/evaluate', async (req, res) => {

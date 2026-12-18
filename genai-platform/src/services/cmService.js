@@ -7,6 +7,8 @@ import { createRequestLogger } from './requestLogger.js';
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-cm';
 const PORT = config.services.cmPort;
 const AGENT_URL = config.services.agentUrl;
+const POLISH_AGENT_URL = config.services.polishAgentUrl;
+const CALCULATOR_AGENT_URL = config.services.calculatorAgentUrl;
 const GUARDRAILS_URL = config.services.guardrailsUrl;
 const tracer = trace.getTracer(SERVICE_NAME);
 
@@ -36,6 +38,36 @@ const AGENT_PROFILES = {
     keywords: [],
   },
 };
+
+const POLISH_KEYWORDS = ['polish', 'rewrite', 'article', '润色', '改写', '文章'];
+const CALC_KEYWORDS = ['calculate', 'calc', 'math', '计算', '算一下'];
+
+function extractMathExpression(text) {
+  const cleaned = String(text || '')
+    // Ignore phone numbers, SSNs, and ISO dates before checking math expressions
+    .replace(/\b\d{3}-\d{3}-\d{4}\b/g, ' ')
+    .replace(/\b\d{3}-\d{2}-\d{4}\b/g, ' ')
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ');
+  const match = cleaned.match(/[(\s]*\d+(?:\.\d+)?(?:\s*[+\-*/]\s*[(\s]*\d+(?:\.\d+)?[\s)]*)+/g);
+  if (!match) return null;
+  const candidate = match.map((s) => s.trim()).find((s) => /[+*/]/.test(s) || /\s-\s/.test(s));
+  return candidate ? candidate.replace(/\s+/g, '') : null;
+}
+
+function detectSpecialIntent(messageText, session, requestedAgent) {
+  if (requestedAgent === 'polish-agent' || requestedAgent === 'calculator-agent') {
+    return requestedAgent;
+  }
+  const lower = String(messageText || '').toLowerCase();
+
+  if (CALC_KEYWORDS.some((kw) => lower.includes(kw)) || extractMathExpression(messageText)) {
+    return 'calculator-agent';
+  }
+  if (POLISH_KEYWORDS.some((kw) => lower.includes(kw)) || session?.activeAgent === 'polish-agent') {
+    return 'polish-agent';
+  }
+  return null;
+}
 
 function routeToAgent(messageText, requestedAgent) {
   if (requestedAgent && AGENT_PROFILES[requestedAgent]) {
@@ -162,16 +194,94 @@ app.post('/v1/conversations/turns', async (req, res) => {
       }
 
       const sanitizedUserText = generalCheck.sanitizedMessages?.[0]?.content || message;
+      span.setAttribute('cm.user_prompt', sanitizedUserText);
 
-      // 2. Route to target agent
-      const agentProfile = routeToAgent(sanitizedUserText, requestedAgent);
-      span.setAttribute('cm.routed_agent', agentProfile.id);
-
-      // 3. Update shared multi-channel session history
+      // 2. Update shared multi-channel session & check special intents (calculator-mcp / polish-agent)
       const session = getOrCreateSession(sessionId);
       session.channels.add(channel);
       session.history.push({ role: 'user', content: sanitizedUserText, channel });
       session.updatedAt = new Date().toISOString();
+
+      const specialIntent = detectSpecialIntent(sanitizedUserText, session, requestedAgent);
+
+      // 2a. Route to standalone Polish Agent if polish intent detected
+      if (specialIntent === 'polish-agent') {
+        span.setAttribute('cm.routed_agent', 'polish-agent');
+        const polishRes = await fetch(`${POLISH_AGENT_URL}/handle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: session.history.map(({ role, content }) => ({ role, content })),
+            model,
+            sessionId,
+          }),
+        });
+        const polishData = await polishRes.json();
+        if (!polishRes.ok) {
+          session.history.pop();
+          return res.status(polishRes.status).json({ ...polishData, routedAgent: 'polish-agent', traceId });
+        }
+
+        session.activeAgent = polishData.needsStyleSelection ? 'polish-agent' : null;
+        session.history.push({ role: 'assistant', content: polishData.reply, agent: 'polish-agent' });
+        return res.json({
+          sessionId,
+          channel,
+          channelsUsed: Array.from(session.channels),
+          routedAgent: 'polish-agent',
+          historyLength: session.history.length,
+          model: polishData.model,
+          reply: polishData.reply,
+          usage: polishData.usage,
+          platform_meta: {
+            ...polishData.platform_meta,
+            traceId: polishData.platform_meta?.traceId || traceId,
+            cmTraceId: traceId,
+          },
+        });
+      }
+
+      // 2b. Route to standalone Calculator Agent if calculation intent detected
+      if (specialIntent === 'calculator-agent') {
+        span.setAttribute('cm.routed_agent', 'calculator-agent');
+        const calcRes = await fetch(`${CALCULATOR_AGENT_URL}/handle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: session.history.map(({ role, content }) => ({ role, content })),
+            model,
+            sessionId,
+          }),
+        });
+        const calcData = await calcRes.json();
+        if (!calcRes.ok) {
+          session.history.pop();
+          return res.status(calcRes.status).json({ ...calcData, routedAgent: 'calculator-agent', traceId });
+        }
+
+        session.activeAgent = null;
+        session.history.push({ role: 'assistant', content: calcData.reply, agent: 'calculator-agent' });
+        return res.json({
+          sessionId,
+          channel,
+          channelsUsed: Array.from(session.channels),
+          routedAgent: 'calculator-agent',
+          historyLength: session.history.length,
+          model: calcData.model,
+          reply: calcData.reply,
+          usage: calcData.usage,
+          platform_meta: {
+            ...calcData.platform_meta,
+            traceId: calcData.platform_meta?.traceId || traceId,
+            cmTraceId: traceId,
+            mcpToolResult: calcData.mcpToolResult,
+          },
+        });
+      }
+
+      // 2c. Standard Tenant Agent Runtime routing
+      const agentProfile = routeToAgent(sanitizedUserText, requestedAgent);
+      span.setAttribute('cm.routed_agent', agentProfile.id);
 
       const messagesForGateway = [
         { role: 'system', content: agentProfile.systemPrompt },

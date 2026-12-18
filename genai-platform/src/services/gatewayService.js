@@ -1,8 +1,13 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { config } from '../config.js';
 import { createRequestLogger } from './requestLogger.js';
+import { listRecentTraces, getTraceSpans, listSessions, getSessionTimeline } from '../db/localDb.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-gateway';
 const PORT = config.services.gatewayPort;
@@ -30,7 +35,8 @@ function checkRateLimit(workspaceId, limitOverride) {
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.static(path.join(__dirname, '../../public')));
 app.use(createRequestLogger(SERVICE_NAME));
 
 async function forwardJson(url, options = {}) {
@@ -69,9 +75,31 @@ app.get('/v1/models', async (_req, res) => {
   }
 });
 
-app.get('/v1/guardrails/templates', async (_req, res) => {
+app.get('/v1/guardrails/templates', async (req, res) => {
   try {
-    const result = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/templates`);
+    const qs = req.query.includeBaseline === 'true' ? '?includeBaseline=true' : '';
+    const result = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/templates${qs}`);
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Guardrails service unreachable: ${err.message}` } });
+  }
+});
+
+app.get('/v1/guardrails/templates/:name', async (req, res) => {
+  try {
+    const result = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/templates/${encodeURIComponent(req.params.name)}`);
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Guardrails service unreachable: ${err.message}` } });
+  }
+});
+
+app.put('/v1/guardrails/templates/:name', async (req, res) => {
+  try {
+    const result = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/templates/${encodeURIComponent(req.params.name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(req.body || {}),
+    });
     res.status(result.status).json(result.data);
   } catch (err) {
     res.status(502).json({ error: { message: `Guardrails service unreachable: ${err.message}` } });
@@ -102,6 +130,36 @@ app.post('/v1/eval/offline', async (req, res) => {
   }
 });
 
+app.get('/v1/eval/datasets', async (_req, res) => {
+  try {
+    const result = await forwardJson(`${EVAL_URL}/v1/eval/datasets`);
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Eval service unreachable: ${err.message}` } });
+  }
+});
+
+app.get('/v1/eval/datasets/:name', async (req, res) => {
+  try {
+    const result = await forwardJson(`${EVAL_URL}/v1/eval/datasets/${encodeURIComponent(req.params.name)}`);
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Eval service unreachable: ${err.message}` } });
+  }
+});
+
+app.put('/v1/eval/datasets/:name', async (req, res) => {
+  try {
+    const result = await forwardJson(`${EVAL_URL}/v1/eval/datasets/${encodeURIComponent(req.params.name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(req.body || {}),
+    });
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Eval service unreachable: ${err.message}` } });
+  }
+});
+
 app.get('/v1/eval/runs', async (_req, res) => {
   try {
     const result = await forwardJson(`${EVAL_URL}/v1/eval/runs`);
@@ -109,6 +167,50 @@ app.get('/v1/eval/runs', async (_req, res) => {
   } catch (err) {
     res.status(502).json({ error: { message: `Eval service unreachable: ${err.message}` } });
   }
+});
+
+// Console APIs: live service health + local SQLite trace explorer
+app.get('/v1/console/health', async (_req, res) => {
+  const targets = [
+    { name: 'genai-gateway', url: `http://localhost:${PORT}/health` },
+    { name: 'genai-guardrails', url: `${GUARDRAILS_URL}/health` },
+    { name: 'genai-llm-proxy', url: `${LLM_PROXY_URL}/health` },
+    { name: 'genai-eval', url: `${EVAL_URL}/health` },
+    { name: 'genai-cm', url: `${config.services.cmUrl}/health` },
+    { name: 'genai-agent', url: `${config.services.agentUrl}/health` },
+  ];
+  const results = await Promise.all(
+    targets.map(async (t) => {
+      try {
+        const r = await fetch(t.url, { signal: AbortSignal.timeout(1500) });
+        const data = await r.json();
+        return { name: t.name, ok: r.ok, ...data };
+      } catch (err) {
+        return { name: t.name, ok: false, status: 'down', error: err.message };
+      }
+    })
+  );
+  res.json({ services: results });
+});
+
+app.get('/v1/console/traces', (req, res) => {
+  const limit = Number(req.query.limit || 30);
+  res.json({ data: listRecentTraces(limit) });
+});
+
+app.get('/v1/console/traces/:traceId', (req, res) => {
+  const spans = getTraceSpans(req.params.traceId);
+  res.json({ traceId: req.params.traceId, spans });
+});
+
+app.get('/v1/console/sessions', (req, res) => {
+  const limit = Number(req.query.limit || 30);
+  res.json({ data: listSessions(limit) });
+});
+
+app.get('/v1/console/sessions/:sessionId', (req, res) => {
+  const turns = getSessionTimeline(req.params.sessionId);
+  res.json({ sessionId: req.params.sessionId, turnCount: turns.length, turns });
 });
 
 /**

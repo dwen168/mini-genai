@@ -2,10 +2,10 @@
 
 ## Overview
 
-`mini-genai` demonstrates a centralised GenAI platform split into **6 independent microservices** (`genai-cm`, `genai-agent`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`), closely aligned with enterprise target-state GenAI platforms:
-- **Caller-invoked Guardrails**: `genai-cm` and `genai-agent` / `@mini-genai/sdk` invoke `genai-guardrails` (`:4001`) directly; `genai-gateway` (`:4000`) performs **no content inspection**.
-- **Tenant Agent Runtime (`:4005`)**: Handles `/v1/agents/:agentId/handle` with Tenant RAG + MCP-style tools.
-- **Portkey-style Gateway (`:4000`)**: Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace rate limits (`429`), retry + fallback routing, and async Online Eval.
+`mini-genai` separates **Shared AI PaaS Services (`genai-platform/`, 5 microservices)** from **Standalone Agents (`agents/`)** and **MCP Tool Servers (`mcps/`)**:
+- **Caller-invoked Guardrails**: `genai-cm`, `agents/*`, and `@mini-genai/sdk` invoke `genai-guardrails` (`:4001`) directly; `genai-gateway` (`:4000`) performs **no content inspection**.
+- **Layer 3 Agents (`agents/`)**: `tenant-agent` (`:4005`), `polish-agent` (`:4010`), and `calculator-agent` (`:4011` → `mcps/calculator-mcp:4020`).
+- **Portkey-style Gateway (`:4000`)**: Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace rate limits (`429`), retry + fallback routing, async Online Eval, and serves the **Platform Console UI**.
 
 ```mermaid
 flowchart LR
@@ -30,8 +30,10 @@ flowchart LR
 1. **Conversation Manager (`genai-cm`, Port `4004`)** — [cmService.js](../genai-platform/src/services/cmService.js)
    - Shared multi-channel session store (`web`, `cli`, etc.), general inbound guardrail check, and intent/agent router (`support-agent`, `coding-agent`, `general-agent`). See [cm-architecture.md](cm-architecture.md).
 
-2. **Tenant Agent Runtime (`genai-agent`, Port `4005`)** — [agentService.js](../genai-platform/src/services/agentService.js)
-   - Executes `/v1/agents/:agentId/handle` with Tenant RAG retrieval, MCP-style tool calls (`mcp.lookup_ticket`, `mcp.check_service_status`), and caller-invoked input/output guardrails.
+2. **Standalone Agents (`agents/`) & MCP Servers (`mcps/`)**
+   - [agents/tenant-agent/server.js](../agents/tenant-agent/server.js) (`:4005`): `support-agent`, `coding-agent`, `general-agent` with Tenant RAG & tools.
+   - [agents/polish-agent/server.js](../agents/polish-agent/server.js) (`:4010`): Article polish agent with style selection; supports CM routing or direct calls.
+   - [agents/calculator-agent/server.js](../agents/calculator-agent/server.js) (`:4011`) → [mcps/calculator-mcp/server.js](../mcps/calculator-mcp/server.js) (`:4020`): Calculator agent calling external MCP tool server.
 
 3. **Portkey-style LLM Gateway (`genai-gateway`, Port `4000`)** — [gatewayService.js](../genai-platform/src/services/gatewayService.js)
    - Performs **no content inspection** (`contentInspection: false`). Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace RPM rate limiting (`429`), retry + fallback routing, and async Online Eval.
@@ -48,8 +50,10 @@ flowchart LR
 7. **Platform SDK (`@mini-genai/sdk`)** — [sdk/src/index.js](../sdk/src/index.js)
    - Provides `client.conversations.*` (via `genai-cm`) and caller-invoked guardrails + `client.chat.completions` (via `genai-gateway`) with multi-tenant headers.
 
-8. **Observability (`OpenTelemetry` → `HoneyHive`)**
-   - All 6 services pre-load [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) with distinct `OTEL_SERVICE_NAME` values. See [otel-architecture.md](otel-architecture.md).
+8. **Observability & Local Database (`OpenTelemetry` → `SQLite` / `HoneyHive`)**
+   - All 6 services pre-load [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) with distinct `OTEL_SERVICE_NAME` values.
+   - For the simplest zero-config demo without a HoneyHive API key, spans and eval runs are stored in local **SQLite** (`node:sqlite`, `genai-platform/data/platform.db`) via [localDb.js](../genai-platform/src/db/localDb.js) and visualized in the **Platform Console UI** (`http://localhost:4000/`).
+   - In production, high-volume traces move to **ClickHouse** (used by HoneyHive) or **S3 + DuckDB**, with configs in **PostgreSQL**. See [otel-architecture.md](otel-architecture.md).
 
 9. **Demo Chatbot (`app/`, Port `3000`)**
    - Node.js Express web app + CLI client (`npm run cli`) sharing sessions through `genai-cm` via `@mini-genai/sdk` and [guardrails.rules.json](../app/guardrails.rules.json).

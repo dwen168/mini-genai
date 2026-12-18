@@ -2,7 +2,7 @@
 
 ## Overview
 
-`mini-genai` uses **OpenTelemetry (OTel)** across all **6 independent microservices** (`genai-cm`, `genai-agent`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`) to automatically detect incoming HTTP requests, propagate `traceparent` headers across service boundaries, stitch all stages into a single distributed trace tree, correlate logs with `traceId`, and export traces to **HoneyHive**.
+`mini-genai` uses **OpenTelemetry (OTel)** across the **5 shared PaaS microservices** (`genai-cm`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`) and propagates W3C `traceparent` headers through the standalone Layer-3 agents (`agents/tenant-agent`, `agents/polish-agent`, `agents/calculator-agent`) via `@mini-genai/sdk`, stitching all stages into a single distributed trace tree stored in **Local SQLite** (or **HoneyHive**).
 
 Diagram source: [otel-architecture.drawio](otel-architecture.drawio)
 
@@ -57,8 +57,11 @@ Trace (traceId)
 
 ---
 
-## 4. Export Pipeline (`OTel Collector` → `HoneyHive`)
+## 4. Local SQLite Storage (Zero-Config Demo) & HoneyHive Export
 
-- **Local Debug (`ConsoleSpanExporter`)**: Set `OTEL_CONSOLE_EXPORTER=true` in `genai-platform/.env` to print full span JSON to stdout.
-- **OTLP Collector (`docker-compose.yml` + `otel/otel-collector-config.yaml`)**: Each service's `BatchSpanProcessor` sends spans via OTLP/HTTP to `http://localhost:4318/v1/traces`. The Collector batches them and forwards to HoneyHive (`https://api.honeyhive.ai/opentelemetry`) with `Authorization: Bearer <HONEYHIVE_API_KEY>`, `hh-project`, and `hh-source`.
-- **Direct Mode**: Point `OTEL_EXPORTER_OTLP_ENDPOINT` directly to `https://api.honeyhive.ai/opentelemetry/v1/traces` to bypass the local Docker Collector.
+To keep the demo zero-config without requiring a HoneyHive API key, `mini-genai` uses **SQLite** (Node.js built-in `node:sqlite` in WAL mode, stored at `genai-platform/data/platform.db`) as the simplest local database:
+
+- **Local Trace Exporter (`LocalSqliteSpanExporter`)**: [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) persists every span from all 6 microservices into the local `spans` table via [localDb.js](../genai-platform/src/db/localDb.js).
+- **Platform Console UI (`http://localhost:4000/`)**: Queries SQLite (`GET /v1/console/traces` & `/v1/console/traces/:traceId`) to render the distributed trace waterfall across all 6 services.
+- **Production Equivalent**: In production, high-volume OTel spans are stored in **ClickHouse** (used by HoneyHive/Langfuse) or **S3 + DuckDB**, while relational configs/datasets live in **PostgreSQL**.
+- **Optional HoneyHive / OTel Collector Export**: When `HONEYHIVE_API_KEY` or `OTEL_OTLP_ENABLED=true` is set, `BatchSpanProcessor` also exports OTLP/HTTP traces to `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://localhost:4318/v1/traces` for Docker Collector or `https://api.honeyhive.ai/opentelemetry/v1/traces` directly).

@@ -46,9 +46,13 @@ Online Eval continuously scores real user interactions **without adding latency*
 
 ---
 
-## 3. Viewing Eval Results
+## 3. Local SQLite Persistence & Eval Studio UI
 
+All offline and online evaluation runs are persisted in the local **SQLite** database (`genai-platform/data/platform.db`, `eval_runs` table) via [localDb.js](../genai-platform/src/db/localDb.js), keeping the demo zero-dependency.
+
+- **Eval Studio UI**: Open `http://localhost:4000/` → **Eval Studio** to edit `chatbot-golden.json`, trigger Offline Eval runs, and inspect Offline + Async Online Eval scores.
+- **API**:
 ```bash
 curl http://localhost:4000/v1/eval/runs
 ```
-Returns recent offline and online evaluation runs, each linked to its `targetTraceId` / `traceId` for correlation in OpenTelemetry and HoneyHive.
+Returns recent offline and online evaluation runs, each linked to its `targetTraceId` / `traceId` for correlation in the Console Traces tab or HoneyHive.
