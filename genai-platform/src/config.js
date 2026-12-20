@@ -51,6 +51,10 @@ export const config = {
     maxPromptChars: Number(process.env.GUARDRAILS_MAX_PROMPT_CHARS || 4000),
     llmJudgeModel: process.env.GUARDRAILS_LLM_MODEL || 'ollama/gemma3:4b',
   },
+  security: {
+    internalToken: process.env.PLATFORM_INTERNAL_SECRET || 'mini-genai-internal-secret',
+    guardrailTokenTtlMs: Number(process.env.GUARDRAIL_TOKEN_TTL_MS || 60000),
+  },
   telemetry: {
     serviceName: process.env.OTEL_SERVICE_NAME || 'genai-platform',
     otlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318/v1/traces',

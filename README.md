@@ -5,7 +5,7 @@ A lightweight, centralised GenAI platform demo with **6 shared PaaS microservice
 - **Centralised PaaS Platform (`genai-platform/`)**:
   - `genai-cm` (`:4004`) — Multi-channel Conversation Manager (shared session memory, inbound rule check, dynamic intent routing via `genai-registry`, and Human Handoff `eject/transfer`)
   - `genai-registry` (`:4006`) — Agent Registry & A2A Discovery (agent directory, intent/capability resolution, `/health` probing, per-agent LLM & guardrail binding)
-  - `genai-gateway` (`:4000`) — Portkey-style LLM Gateway + Console UI (`http://localhost:4000/`) (no content inspection; multi-tenant headers, rate limits, retry/fallback)
+  - `genai-gateway` (`:4000`) — Portkey-style LLM Gateway + Console UI (`http://localhost:4000/`) (FinOps daily quotas, Hybrid Guardrails token verification / baseline fallback, multi-tenant headers, rate limits, retry/fallback)
   - `genai-guardrails` (`:4001`) — Caller-invoked Policy Engine (`baseline + template + app customRules`, L1 + L2 `llm_judge`)
   - `genai-llm-proxy` (`:4002`) — Model router for Ollama (auto-discovered), OpenAI, Google Gemini, and `mock/demo`
   - `genai-eval` (`:4003`) — Offline & Online Evaluation service (with optional LLM-as-a-Judge)
@@ -24,6 +24,7 @@ A lightweight, centralised GenAI platform demo with **6 shared PaaS microservice
 - **Documentation (`docs/`)**:
   - [Architecture Overview](docs/architecture.md) ([draw.io](docs/architecture.drawio))
   - [Conversation Manager Architecture](docs/cm-architecture.md) ([draw.io](docs/cm-architecture.drawio))
+  - [LLM Gateway & FinOps Architecture](docs/gateway-architecture.md) ([draw.io](docs/gateway-architecture.drawio))
   - [Agent Registry Architecture](docs/registry-architecture.md) ([draw.io](docs/registry-architecture.drawio))
   - [LLM Proxy Architecture](docs/llm-proxy-architecture.md) ([draw.io](docs/llm-proxy-architecture.drawio))
   - [Guardrails Architecture (Mode A)](docs/guardrail-architecture.md) ([draw.io](docs/guardrail-architecture.drawio))
@@ -99,6 +100,7 @@ mini-genai/
 └── docs/                                     # Architecture docs & draw.io diagrams
     ├── architecture.md / .drawio
     ├── cm-architecture.md / .drawio
+    ├── gateway-architecture.md / .drawio
     ├── registry-architecture.md / .drawio
     ├── llm-proxy-architecture.md / .drawio
     ├── guardrail-architecture.md / .drawio

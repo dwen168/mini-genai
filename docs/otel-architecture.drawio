@@ -64,7 +64,7 @@
           <mxGeometry x="635" y="245" width="245" height="88" as="geometry" />
         </mxCell>
 
-        <mxCell id="log-corr" value="Log Correlation Middleware (requestLogger.js): trace.getActiveSpan()?.spanContext()?.traceId&#xa;Attaches service + traceId to every structured JSON log line across all 5 microservices" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0284c7;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+        <mxCell id="log-corr" value="Log Correlation Middleware (requestLogger.js): trace.getActiveSpan()?.spanContext()?.traceId&#xa;Attaches service + traceId to every structured JSON log line across all 6 microservices" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0284c7;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
           <mxGeometry x="30" y="360" width="850" height="50" as="geometry" />
         </mxCell>
 
@@ -93,7 +93,7 @@
           <mxGeometry x="40" y="600" width="1340" height="230" as="geometry" />
         </mxCell>
 
-        <mxCell id="sqlite-db" value="Local SQLite (platform.db — spans table)&#xa;Default zero-config store via LocalSqliteSpanExporter&#xa;• Written synchronously by all 5 microservices&#xa;• Production equivalent: ClickHouse / S3 + DuckDB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+        <mxCell id="sqlite-db" value="Local SQLite (platform.db — spans table)&#xa;Default zero-config store via LocalSqliteSpanExporter&#xa;• Written synchronously by all 6 microservices&#xa;• Production equivalent: ClickHouse / S3 + DuckDB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
           <mxGeometry x="30" y="50" width="330" height="100" as="geometry" />
         </mxCell>
 

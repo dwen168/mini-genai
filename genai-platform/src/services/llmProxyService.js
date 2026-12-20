@@ -92,6 +92,19 @@ app.post('/v1/proxy/completions', async (req, res) => {
   return tracer.startActiveSpan('llm_proxy.service.completions', async (span) => {
     const traceId = span.spanContext().traceId;
     try {
+      const token = req.header('x-platform-internal-token');
+      if (token !== config.security.internalToken) {
+        span.setAttribute('proxy.auth_rejected', true);
+        span.setStatus({ code: SpanStatusCode.ERROR, message: 'Direct proxy access forbidden' });
+        return res.status(403).json({
+          error: {
+            type: 'direct_proxy_forbidden',
+            message: 'Direct access to genai-llm-proxy is forbidden. Route requests through genai-gateway (:4000).',
+          },
+          traceId,
+        });
+      }
+
       const {
         model = 'mock/demo',
         fallbackModel,

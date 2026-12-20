@@ -61,7 +61,7 @@ You can configure providers in `genai-platform/.env` **or** live in the **LLM Pr
    cd genai-platform
    docker compose up -d
    ```
-3. Traces emitted by all 5 services to `http://localhost:4318/v1/traces` will be logged by the collector's `debug` exporter and forwarded to HoneyHive.
+3. Traces emitted by all 6 services to `http://localhost:4318/v1/traces` will be logged by the collector's `debug` exporter and forwarded to HoneyHive.
 
 > **Direct export alternative**: If you don't want to run Docker, set `OTEL_EXPORTER_OTLP_ENDPOINT=https://api.honeyhive.ai/opentelemetry/v1/traces` and `HONEYHIVE_API_KEY=...` in `genai-platform/.env`.
 
@@ -98,7 +98,7 @@ SESSION_ID=shared-demo npm run cli
    - Inspect live async online evals: `curl http://localhost:4000/v1/eval/runs`
 7. **Platform Console UI & Distributed Trace Inspection**:
    - Open **`http://localhost:4000/`** (no HoneyHive API key needed — backed by local **SQLite** `genai-platform/data/platform.db`):
-     - **Overview & Health**: Live status of all 5 PaaS microservices and standalone agents.
+     - **Overview & Health**: Live status of all 6 PaaS microservices and standalone agents.
      - **Sessions (Journey)**: Track any customer `sessionId` turn-by-turn (routed agents, guardrails, RAG/MCP hits, and components touched).
      - **Session Flow (Animation)**: Enter a `sessionId` to animate the exact runtime path from SQLite traces + `conversation_turns` (supports **Pause / Resume**, block reason details, and A2A sub-agent paths).
      - **Traces (SQLite)**: Click any `traceId` to inspect spans across `genai-cm`, `genai-guardrails`, `genai-gateway`, `genai-llm-proxy`, and `genai-eval`.
@@ -106,3 +106,4 @@ SESSION_ID=shared-demo npm run cli
      - **Eval Studio**: Edit `chatbot-golden`, toggle **LLM-as-a-Judge** + select a judge model, run Offline Eval, and inspect Offline + Async Online Eval scores.
      - **LLM Proxy**: Configure Ollama / OpenAI / Anthropic / Google Gemini API keys, base URLs, default models, and test provider connectivity.
      - **Agent Registry**: Register/edit agents, probe live `/health` status, configure intent keywords & A2A capabilities, and bind per-agent Default LLM & Guardrail templates.
+     - **FinOps & Quotas**: View per-workspace daily request count, tokens, and estimated USD cost; adjust daily request limits (default `10` req/day) or reset usage.

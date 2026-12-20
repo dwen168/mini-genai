@@ -22,7 +22,7 @@
                 <mxCell id="proxy-group" value="2. genai-llm-proxy (:4002) — Routing, Resilience &amp; Config" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" parent="1" vertex="1">
                     <mxGeometry x="430" y="80" width="520" height="410" as="geometry"/>
                 </mxCell>
-                <mxCell id="p-api" value="HTTP API (llmProxyService.js)&#10;• POST /v1/proxy/completions&#10;• GET /v1/models (Dynamic Ollama Discovery)&#10;• GET / PUT /v1/proxy/providers (Runtime Keys &amp; URLs)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="proxy-group" vertex="1">
+                <mxCell id="p-api" value="HTTP API (llmProxyService.js)&#10;• POST /v1/proxy/completions (Requires x-platform-internal-token, else 403)&#10;• GET /v1/models (Dynamic Ollama Discovery)&#10;• GET / PUT /v1/proxy/providers (Runtime Keys &amp; URLs)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="proxy-group" vertex="1">
                     <mxGeometry x="30" y="48" width="460" height="85" as="geometry"/>
                 </mxCell>
                 <mxCell id="p-retry" value="Retry &amp; Fallback Engine (llmProxy.js — invokeLLM)&#10;1. Parse provider/model (parseModelId)&#10;2. Retry primary model up to (retries + 1) attempts&#10;3. Fallback to fallbackModel if primary fails" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="proxy-group" vertex="1">
@@ -64,7 +64,7 @@
                 <mxCell id="obs-otlp" value="Optional OTLP/HTTP Export&#10;OTel Collector (:4318) / HoneyHive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;dashed=1;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
                     <mxGeometry x="970" y="45" width="340" height="75" as="geometry"/>
                 </mxCell>
-                <mxCell id="e-callers-proxy" value="POST /v1/proxy/&#10;completions" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="callers-group" target="proxy-group" edge="1">
+                <mxCell id="e-callers-proxy" value="POST /v1/proxy/&#10;+ internal-token" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="callers-group" target="proxy-group" edge="1">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e-proxy-prov" value="Adapter&#10;Dispatch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#ca8a04;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="proxy-group" target="providers-group" edge="1">

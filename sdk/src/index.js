@@ -157,7 +157,10 @@ export class GenAIPlatformClient {
 
       const gwRes = await this._request('/v1/chat/completions', {
         method: 'POST',
-        headers: traceparent ? { traceparent } : {},
+        headers: {
+          ...(traceparent ? { traceparent } : {}),
+          ...(inputMeta?.guardrailToken ? { 'x-guardrail-token': inputMeta.guardrailToken } : {}),
+        },
         body: JSON.stringify({
           model,
           fallbackModel,

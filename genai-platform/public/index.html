@@ -212,6 +212,7 @@
       <button data-tab="eval">Eval Studio</button>
       <button data-tab="proxy">LLM Proxy &amp; Gateway</button>
       <button data-tab="registry">Agent Registry</button>
+      <button data-tab="finops">FinOps &amp; Quotas</button>
     </nav>
   </header>
 
@@ -496,6 +497,43 @@
           <button class="btn" onclick="saveRegisteredAgent()">Save Agent</button>
           <button class="btn secondary" onclick="clearRegistryForm()">Reset Form</button>
           <span id="regStatus" class="subtitle"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-finops" class="tab">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h3>FinOps Daily Tenant Quotas &amp; Metering (<span id="finopsDate">-</span>)</h3>
+          <button class="btn secondary" onclick="loadFinOpsQuotas()">Refresh</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Workspace / Tenant</th>
+              <th>Daily Req Limit</th>
+              <th>Used Today</th>
+              <th>Remaining</th>
+              <th>Tokens Today</th>
+              <th>Est. Cost (USD)</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="finopsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Configure Workspace Quota (Allocate More / Cut Off)</h3>
+        <div class="row">
+          <label style="width:140px;font-size:13px;">Workspace ID:</label>
+          <input id="finopsWsInput" type="text" placeholder="__default__ or ws-general-agent" style="flex:1;" />
+          <label style="width:130px;font-size:13px;">Daily Limit:</label>
+          <input id="finopsLimitInput" type="number" min="0" value="10" style="width:110px;" />
+          <label style="font-size:13px;"><input id="finopsEnabledCheck" type="checkbox" checked /> Enforced</label>
+          <button class="btn" onclick="saveFinOpsQuota()">Save Quota</button>
+          <span id="finopsStatus" class="subtitle"></span>
         </div>
       </div>
     </section>
@@ -1456,6 +1494,59 @@
       if (res.ok) await loadAgentRegistry();
     }
 
+    async function loadFinOpsQuotas() {
+      const res = await fetch('/v1/finops/quotas').then((r) => r.json());
+      document.getElementById('finopsDate').textContent = res.date || '-';
+      const body = document.getElementById('finopsBody');
+      body.innerHTML = (res.workspaces || []).map((w) => {
+        const exhausted = !w.isDefault && w.enabled && w.usedToday >= w.dailyRequestLimit;
+        return `
+          <tr>
+            <td class="mono"><strong>${w.workspaceId}</strong> ${w.inheritedDefault ? '<span class="subtitle">(default)</span>' : ''}</td>
+            <td>${w.dailyRequestLimit} req/day</td>
+            <td>${w.usedToday}</td>
+            <td>${w.remainingToday === null ? '-' : w.remainingToday}</td>
+            <td>${w.totalTokensToday}</td>
+            <td class="mono">$${Number(w.estimatedCostUsdToday || 0).toFixed(5)}</td>
+            <td><span class="badge ${exhausted ? 'err' : 'ok'}">${exhausted ? 'CUT OFF' : (w.enabled ? 'ACTIVE' : 'UNLIMITED')}</span></td>
+            <td>
+              <button class="btn secondary" style="padding:4px 8px;font-size:11px;" onclick="editFinOpsQuota('${w.workspaceId}', ${w.dailyRequestLimit}, ${w.enabled})">Edit</button>
+              ${w.isDefault ? '' : `<button class="btn secondary" style="padding:4px 8px;font-size:11px;" onclick="resetFinOpsUsage('${w.workspaceId}')">Reset Today</button>`}
+            </td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="8" class="subtitle">No tenant usage yet.</td></tr>';
+    }
+
+    function editFinOpsQuota(workspaceId, limit, enabled) {
+      document.getElementById('finopsWsInput').value = workspaceId;
+      document.getElementById('finopsLimitInput').value = limit;
+      document.getElementById('finopsEnabledCheck').checked = Boolean(enabled);
+      document.getElementById('finopsStatus').textContent = `Editing ${workspaceId}`;
+    }
+
+    async function saveFinOpsQuota() {
+      const ws = document.getElementById('finopsWsInput').value.trim();
+      const limit = Number(document.getElementById('finopsLimitInput').value);
+      const enabled = document.getElementById('finopsEnabledCheck').checked;
+      if (!ws || Number.isNaN(limit)) {
+        document.getElementById('finopsStatus').textContent = 'Workspace ID and numeric limit required.';
+        return;
+      }
+      const res = await fetch(`/v1/finops/quotas/${encodeURIComponent(ws)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dailyRequestLimit: limit, enabled }),
+      });
+      document.getElementById('finopsStatus').textContent = res.ok ? `Saved ${ws} = ${limit}/day!` : 'Save failed';
+      if (res.ok) await loadFinOpsQuotas();
+    }
+
+    async function resetFinOpsUsage(workspaceId) {
+      const res = await fetch(`/v1/finops/usage/${encodeURIComponent(workspaceId)}/reset`, { method: 'POST' });
+      if (res.ok) await loadFinOpsQuotas();
+    }
+
     loadOverview();
     loadSessions();
     loadTraces();
@@ -1464,6 +1555,7 @@
     loadEvalRuns();
     loadProxyConfig();
     loadAgentRegistry();
+    loadFinOpsQuotas();
   </script>
 </body>
 </html>

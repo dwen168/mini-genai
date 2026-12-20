@@ -5,7 +5,18 @@ import cors from 'cors';
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { config } from '../config.js';
 import { createRequestLogger } from './requestLogger.js';
-import { listRecentTraces, getTraceSpans, listSessions, getSessionTimeline } from '../db/localDb.js';
+import {
+  listRecentTraces,
+  getTraceSpans,
+  listSessions,
+  getSessionTimeline,
+  checkAndConsumeDailyQuota,
+  recordTenantTokenUsage,
+  listTenantFinOpsSummary,
+  upsertTenantQuota,
+  resetTenantDailyUsage,
+} from '../db/localDb.js';
+import { verifyGuardrailToken } from '../security/attestation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -342,6 +353,26 @@ app.delete('/v1/registry/agents/:agentId', async (req, res) => {
   }
 });
 
+// FinOps Control Plane APIs (Daily Tenant Quotas & Token/Cost Metering)
+app.get('/v1/finops/quotas', (_req, res) => {
+  return res.json(listTenantFinOpsSummary());
+});
+
+app.put('/v1/finops/quotas/:workspaceId', (req, res) => {
+  const workspaceId = String(req.params.workspaceId || '').trim();
+  const { dailyRequestLimit, enabled = true } = req.body || {};
+  if (!workspaceId || dailyRequestLimit === undefined || Number.isNaN(Number(dailyRequestLimit))) {
+    return res.status(400).json({ error: { message: 'workspaceId and numeric dailyRequestLimit are required.' } });
+  }
+  const saved = upsertTenantQuota({ workspaceId, dailyRequestLimit: Number(dailyRequestLimit), enabled });
+  return res.json({ saved: true, quota: saved });
+});
+
+app.post('/v1/finops/usage/:workspaceId/reset', (req, res) => {
+  const result = resetTenantDailyUsage(req.params.workspaceId);
+  return res.json(result);
+});
+
 /**
  * Portkey-style LLM Gateway:
  * - Multi-tenant headers (x-business-unit, x-client-id, x-workspace-id)
@@ -397,14 +428,71 @@ app.post('/v1/chat/completions', async (req, res) => {
       span.setAttribute('session.id', sessionId);
       span.setAttribute('llm.requested_model', model);
 
-      // 2. Route to LLM Proxy Service (with retry & fallback)
+      // 1a. FinOps Daily Tenant Quota Check (cuts off LLM authorization before Guardrails L2 / Proxy)
+      let quotaCheck = null;
+      if (agentId !== 'offline-eval-runner' && agentId !== 'eval-llm-judge') {
+        quotaCheck = checkAndConsumeDailyQuota(workspaceId);
+        span.setAttribute('finops.daily_limit', quotaCheck.limit);
+        span.setAttribute('finops.daily_used', quotaCheck.used);
+        if (!quotaCheck.allowed) {
+          span.setAttribute('finops.quota_exceeded', true);
+          return res.status(429).json({
+            error: {
+              type: 'daily_quota_exceeded',
+              message: `Workspace "${workspaceId}" exceeded daily FinOps quota (${quotaCheck.used}/${quotaCheck.limit} requests on ${quotaCheck.date}). LLM authorization cut off.`,
+            },
+            quota: quotaCheck,
+            traceId,
+          });
+        }
+      }
+
+      // 1b. Hybrid Guardrail Enforcement:
+      // If caller presents a valid signed x-guardrail-token (from @mini-genai/sdk -> genai-guardrails),
+      // skip duplicate baseline check; otherwise Gateway forcibly enforces baseline inline.
+      const guardrailToken = req.header('x-guardrail-token');
+      const attestation = verifyGuardrailToken(guardrailToken, messages);
+      let effectiveMessages = messages;
+      let guardrailMode = 'attested_by_sdk';
+
+      if (!attestation.valid) {
+        guardrailMode = 'gateway_enforced_baseline';
+        span.setAttribute('guardrail.attestation_reason', attestation.reason);
+        const baselineInRes = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
+          method: 'POST',
+          body: JSON.stringify({
+            messages,
+            direction: 'input',
+            agent_id: agentId,
+            session_id: sessionId,
+            guardrails: { template: 'baseline' },
+          }),
+        });
+        if (!baselineInRes.ok || !baselineInRes.data.allowed) {
+          span.setAttribute('guardrail.blocked', true);
+          return res.status(baselineInRes.ok ? 403 : baselineInRes.status).json({
+            error: {
+              type: 'guardrail_violation',
+              message: `Blocked by Gateway mandatory baseline guardrails: ${(baselineInRes.data?.reasons || []).join('; ') || baselineInRes.data?.error?.message}`,
+            },
+            guardrails: { input: baselineInRes.data },
+            guardrailMode,
+            traceId,
+          });
+        }
+        effectiveMessages = baselineInRes.data.sanitizedMessages || messages;
+      }
+      span.setAttribute('guardrail.mode', guardrailMode);
+
+      // 2. Route to LLM Proxy Service (with internal auth token + retry & fallback)
       const proxyRes = await forwardJson(`${LLM_PROXY_URL}/v1/proxy/completions`, {
         method: 'POST',
+        headers: { 'x-platform-internal-token': config.security.internalToken },
         body: JSON.stringify({
           model,
           fallbackModel,
           retries,
-          messages,
+          messages: effectiveMessages,
           temperature,
           agent_id: agentId,
           session_id: sessionId,
@@ -416,9 +504,44 @@ app.post('/v1/chat/completions', async (req, res) => {
       }
       const llmResult = proxyRes.data;
 
+      if (guardrailMode === 'gateway_enforced_baseline') {
+        const baselineOutRes = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
+          method: 'POST',
+          body: JSON.stringify({
+            text: llmResult.content || '',
+            direction: 'output',
+            agent_id: agentId,
+            session_id: sessionId,
+            guardrails: { template: 'baseline' },
+          }),
+        });
+        if (!baselineOutRes.ok || !baselineOutRes.data.allowed) {
+          span.setAttribute('guardrail.output_blocked', true);
+          return res.status(baselineOutRes.ok ? 403 : baselineOutRes.status).json({
+            error: {
+              type: 'guardrail_violation',
+              message: `Output blocked by Gateway mandatory baseline guardrails: ${(baselineOutRes.data?.reasons || []).join('; ') || baselineOutRes.data?.error?.message}`,
+            },
+            guardrails: { output: baselineOutRes.data },
+            guardrailMode,
+            traceId,
+          });
+        }
+        if (baselineOutRes.data.sanitizedText !== undefined) {
+          llmResult.content = baselineOutRes.data.sanitizedText;
+        }
+      }
+
       if (llmResult.fallbackUsed) {
         span.setAttribute('llm.fallback_used', true);
         span.setAttribute('llm.fallback_from', llmResult.fallbackFrom);
+      }
+
+      if (quotaCheck) {
+        const totalTokens = Number(llmResult.usage?.total_tokens || 0);
+        const ratePer1k = llmResult.provider === 'openai' ? 0.005 : llmResult.provider === 'google' ? 0.002 : 0.0005;
+        const estimatedCostUsd = Number(((totalTokens / 1000) * ratePer1k).toFixed(6));
+        recordTenantTokenUsage(workspaceId, { totalTokens, estimatedCostUsd });
       }
 
       // 3. Async Online Eval (fire-and-forget)
@@ -464,6 +587,8 @@ app.post('/v1/chat/completions', async (req, res) => {
           fallbackUsed: Boolean(llmResult.fallbackUsed),
           fallbackFrom: llmResult.fallbackFrom || null,
           attempts: llmResult.attempts || 1,
+          guardrailMode,
+          ...(quotaCheck ? { finops: { dailyLimit: quotaCheck.limit, dailyUsed: quotaCheck.used, remaining: quotaCheck.remaining } } : {}),
         },
       });
     } catch (err) {

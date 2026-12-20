@@ -6,7 +6,7 @@
 
 - **Conversational Channels** (Web UI, CLI, future Slack/Mobile bots) talk to `genai-cm` via `@mini-genai/sdk` (`client.conversations.send()`).
 - **Non-Conversational Callers** (batch pipelines, webhooks, A2A sub-agents, offline eval runners) bypass `genai-cm` and call `genai-guardrails` (`:4001`) + `genai-gateway` (`:4000`) directly via `@mini-genai/sdk`.
-- **Layered Safety**: `genai-cm` runs general inbound guardrail checks (`baseline` + L2 `llm_judge`) before routing, while Layer-3 agents and direct callers invoke `genai-guardrails` (`:4001`) for per-agent/app rules (`genai-gateway` performs rate-limiting and routing with **no content inspection**).
+- **Hybrid Safety**: `genai-cm` runs general inbound guardrail checks (`baseline` + L2 `llm_judge`) before routing, Layer-3 agents and direct callers invoke `genai-guardrails` (`:4001`) to get a signed `x-guardrail-token`, and `genai-gateway` (`:4000`) enforces FinOps daily quotas + mandatory `baseline` fallback for unattested calls.
 
 Diagram source: [cm-architecture.drawio](cm-architecture.drawio)
 

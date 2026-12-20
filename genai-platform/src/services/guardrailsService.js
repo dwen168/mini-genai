@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { runInputGuardrails, runOutputGuardrails } from '../guardrails/engine.js';
 import { listTemplates, getTemplate, saveTemplate } from '../guardrails/policyLoader.js';
 import { createRequestLogger } from './requestLogger.js';
+import { signGuardrailToken } from '../security/attestation.js';
 
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-guardrails';
 const PORT = config.services.guardrailsPort;
@@ -75,7 +76,8 @@ app.post('/v1/guardrails/evaluate', async (req, res) => {
         ? messages
         : [{ role: 'user', content: String(text || '') }];
       const result = await runInputGuardrails(inputMessages, guardrailConfig);
-      return res.json({ direction: 'input', ...result, traceId });
+      const guardrailToken = result.allowed ? signGuardrailToken(result.sanitizedMessages) : null;
+      return res.json({ direction: 'input', ...result, ...(guardrailToken ? { guardrailToken } : {}), traceId });
     } catch (err) {
       span.recordException(err);
       span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });

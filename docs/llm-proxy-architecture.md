@@ -10,10 +10,44 @@ Diagram source: [llm-proxy-architecture.drawio](llm-proxy-architecture.drawio)
 
 ---
 
-## 1. Core Components
+## 1. Perimeter Lock & Resilience Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Ext as External Caller / Agent (Bypass)
+    participant GW as genai-gateway (:4000)
+    participant PX as genai-llm-proxy (:4002)
+    participant LLM as Ollama / OpenAI / Google / Mock
+
+    rect rgb(254, 226, 226)
+        Note over Ext,PX: Direct Access Blocked (Forces all callers through Gateway + Guardrails)
+        Ext->>PX: POST /v1/proxy/completions (no x-platform-internal-token)
+        PX-->>Ext: 403 direct_proxy_forbidden
+    end
+
+    rect rgb(240, 253, 244)
+        Note over GW,LLM: Authorized Gateway Flow (After Hybrid Guardrails Passed)
+        GW->>PX: POST /v1/proxy/completions (header: x-platform-internal-token)
+        PX->>PX: Verify token == PLATFORM_INTERNAL_SECRET
+        PX->>LLM: Attempt primary model (up to retries + 1)
+        alt Primary succeeds
+            LLM-->>PX: Completion + usage
+            PX-->>GW: 200 OK (fallbackUsed: false)
+        else Primary fails & fallbackModel configured
+            PX->>LLM: Invoke fallbackModel
+            LLM-->>PX: Fallback completion
+            PX-->>GW: 200 OK (fallbackUsed: true, fallbackFrom)
+        end
+    end
+```
+
+---
+
+## 2. Core Components
 
 1. **Service Entrypoint ([llmProxyService.js](../genai-platform/src/services/llmProxyService.js))**:
-   - `POST /v1/proxy/completions`: Validates `messages`, wraps the call in `llm_proxy.service.completions` OTel span, and delegates to `invokeLLM()`.
+   - `POST /v1/proxy/completions`: Enforces **`x-platform-internal-token`** (`PLATFORM_INTERNAL_SECRET`, returning `403 direct_proxy_forbidden` to prevent external callers from bypassing `genai-gateway` and Guardrails), validates `messages`, wraps the call in `llm_proxy.service.completions` OTel span, and delegates to `invokeLLM()`.
    - `GET /v1/models`: Combines static `MODEL_CATALOG` entries (`mock`, `openai`, `google`) with live **Ollama auto-discovery** (`GET <OLLAMA_BASE_URL>/api/tags` with 1.5s timeout).
    - `GET / PUT /v1/proxy/providers`: Reads and updates runtime provider settings (`ollama.baseUrl`, `openai.baseUrl` / `apiKey`, `google.baseUrl` / `apiKey`) from the Platform Console **LLM Proxy** tab (proxied via `genai-gateway` and persisted in SQLite `platform_settings`).
 

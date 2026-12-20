@@ -71,8 +71,28 @@ export function getDb() {
       enabled INTEGER DEFAULT 1,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS tenant_quotas (
+      workspace_id TEXT PRIMARY KEY,
+      daily_request_limit INTEGER NOT NULL DEFAULT 10,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS tenant_usage_daily (
+      workspace_id TEXT NOT NULL,
+      usage_date TEXT NOT NULL,
+      request_count INTEGER NOT NULL DEFAULT 0,
+      total_tokens INTEGER NOT NULL DEFAULT 0,
+      estimated_cost_usd REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (workspace_id, usage_date)
+    );
   `);
   seedDefaultAgents(db);
+  db.prepare(`
+    INSERT OR IGNORE INTO tenant_quotas (workspace_id, daily_request_limit, enabled, updated_at)
+    VALUES ('__default__', 10, 1, ?)
+  `).run(new Date().toISOString());
   dbInstance = db;
   return dbInstance;
 }
@@ -553,4 +573,150 @@ export function deleteRegisteredAgent(agentId) {
   const db = getDb();
   const res = db.prepare(`DELETE FROM agent_registry WHERE agent_id = ?`).run(agentId);
   return res.changes > 0;
+}
+
+function getTodayDateStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function getEffectiveTenantQuota(workspaceId) {
+  const db = getDb();
+  const specific = db.prepare(`SELECT * FROM tenant_quotas WHERE workspace_id = ?`).get(workspaceId);
+  if (specific) {
+    return {
+      workspaceId: specific.workspace_id,
+      dailyRequestLimit: Number(specific.daily_request_limit),
+      enabled: Boolean(specific.enabled),
+      inheritedDefault: false,
+    };
+  }
+  const def = db.prepare(`SELECT * FROM tenant_quotas WHERE workspace_id = '__default__'`).get();
+  return {
+    workspaceId,
+    dailyRequestLimit: def ? Number(def.daily_request_limit) : 10,
+    enabled: def ? Boolean(def.enabled) : true,
+    inheritedDefault: true,
+  };
+}
+
+export function checkAndConsumeDailyQuota(workspaceId) {
+  const db = getDb();
+  const date = getTodayDateStr();
+  const quota = getEffectiveTenantQuota(workspaceId);
+
+  if (!quota.enabled) {
+    const row = db
+      .prepare(`SELECT request_count FROM tenant_usage_daily WHERE workspace_id = ? AND usage_date = ?`)
+      .get(workspaceId, date);
+    const used = row ? Number(row.request_count) : 0;
+    return { allowed: true, limit: quota.dailyRequestLimit, used, remaining: Math.max(0, quota.dailyRequestLimit - used), date, enforced: false };
+  }
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const row = db
+      .prepare(`SELECT request_count FROM tenant_usage_daily WHERE workspace_id = ? AND usage_date = ?`)
+      .get(workspaceId, date);
+    const currentUsed = row ? Number(row.request_count) : 0;
+    if (currentUsed >= quota.dailyRequestLimit) {
+      db.exec('COMMIT');
+      return {
+        allowed: false,
+        limit: quota.dailyRequestLimit,
+        used: currentUsed,
+        remaining: 0,
+        date,
+        enforced: true,
+      };
+    }
+
+    db.prepare(`
+      INSERT INTO tenant_usage_daily (workspace_id, usage_date, request_count, total_tokens, estimated_cost_usd)
+      VALUES (?, ?, 1, 0, 0)
+      ON CONFLICT(workspace_id, usage_date) DO UPDATE SET request_count = request_count + 1
+    `).run(workspaceId, date);
+    db.exec('COMMIT');
+    const newUsed = currentUsed + 1;
+    return {
+      allowed: true,
+      limit: quota.dailyRequestLimit,
+      used: newUsed,
+      remaining: Math.max(0, quota.dailyRequestLimit - newUsed),
+      date,
+      enforced: true,
+    };
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function recordTenantTokenUsage(workspaceId, { totalTokens = 0, estimatedCostUsd = 0 } = {}) {
+  const db = getDb();
+  const date = getTodayDateStr();
+  db.prepare(`
+    INSERT INTO tenant_usage_daily (workspace_id, usage_date, request_count, total_tokens, estimated_cost_usd)
+    VALUES (?, ?, 0, ?, ?)
+    ON CONFLICT(workspace_id, usage_date) DO UPDATE SET
+      total_tokens = total_tokens + excluded.total_tokens,
+      estimated_cost_usd = ROUND(estimated_cost_usd + excluded.estimated_cost_usd, 6)
+  `).run(workspaceId, date, Number(totalTokens || 0), Number(estimatedCostUsd || 0));
+}
+
+export function listTenantFinOpsSummary() {
+  const db = getDb();
+  const date = getTodayDateStr();
+  const quotas = db.prepare(`SELECT * FROM tenant_quotas ORDER BY workspace_id = '__default__' DESC, workspace_id ASC`).all();
+  const usageRows = db.prepare(`SELECT * FROM tenant_usage_daily WHERE usage_date = ?`).all(date);
+  const usageMap = new Map(usageRows.map((u) => [u.workspace_id, u]));
+  const defQuota = quotas.find((q) => q.workspace_id === '__default__');
+  const defaultLimit = defQuota ? Number(defQuota.daily_request_limit) : 10;
+
+  const allWorkspaceIds = new Set([
+    ...quotas.map((q) => q.workspace_id),
+    ...usageRows.map((u) => u.workspace_id),
+  ]);
+
+  const items = [];
+  for (const wsId of allWorkspaceIds) {
+    const q = quotas.find((x) => x.workspace_id === wsId);
+    const u = usageMap.get(wsId);
+    const limit = q ? Number(q.daily_request_limit) : defaultLimit;
+    const used = u ? Number(u.request_count) : 0;
+    items.push({
+      workspaceId: wsId,
+      isDefault: wsId === '__default__',
+      dailyRequestLimit: limit,
+      enabled: q ? Boolean(q.enabled) : true,
+      inheritedDefault: !q,
+      usedToday: used,
+      remainingToday: wsId === '__default__' ? null : Math.max(0, limit - used),
+      totalTokensToday: u ? Number(u.total_tokens) : 0,
+      estimatedCostUsdToday: u ? Number(u.estimated_cost_usd) : 0,
+      date,
+    });
+  }
+  return { date, defaultDailyLimit: defaultLimit, workspaces: items };
+}
+
+export function upsertTenantQuota({ workspaceId, dailyRequestLimit, enabled = true }) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const limit = Math.max(0, Math.floor(Number(dailyRequestLimit)));
+  db.prepare(`
+    INSERT INTO tenant_quotas (workspace_id, daily_request_limit, enabled, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(workspace_id) DO UPDATE SET
+      daily_request_limit = excluded.daily_request_limit,
+      enabled = excluded.enabled,
+      updated_at = excluded.updated_at
+  `).run(workspaceId, limit, enabled ? 1 : 0, now);
+  return getEffectiveTenantQuota(workspaceId);
+}
+
+export function resetTenantDailyUsage(workspaceId) {
+  const db = getDb();
+  const date = getTodayDateStr();
+  db.prepare(`DELETE FROM tenant_usage_daily WHERE workspace_id = ? AND usage_date = ?`).run(workspaceId, date);
+  return { workspaceId, date, reset: true };
 }

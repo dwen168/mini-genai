@@ -88,9 +88,9 @@ Trace (traceId)
 
 To keep the demo zero-config without requiring a HoneyHive API key, `mini-genai` uses **SQLite** (Node.js built-in `node:sqlite` in WAL mode, stored at `genai-platform/data/platform.db`) as the local telemetry store:
 
-- **Local Trace Exporter (`LocalSqliteSpanExporter`)**: [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) persists every span from all 5 platform microservices into the local `spans` table via [localDb.js](../genai-platform/src/db/localDb.js).
+- **Local Trace Exporter (`LocalSqliteSpanExporter`)**: [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) persists every span from all 6 platform microservices into the local `spans` table via [localDb.js](../genai-platform/src/db/localDb.js).
 - **Platform Console UI (`http://localhost:4000/`)**:
-  - **Traces & Waterfall** (`/v1/console/traces` & `/v1/console/traces/:traceId`): Renders the distributed span tree across all 5 services.
+  - **Traces & Waterfall** (`/v1/console/traces` & `/v1/console/traces/:traceId`): Renders the distributed span tree across all 6 services.
   - **Session Flow Animation** (`/v1/console/sessions/:sessionId/flow`): Combines `spans` and `conversation_turns` in SQLite to replay the actual runtime path (including CM routing, Guardrails blocks, Gateway, LLM Proxy, Eval, and A2A sub-agent calls) without fabricated hops.
 - **Production Equivalent**: In production, high-volume OTel spans are stored in **ClickHouse** (used by HoneyHive/Langfuse) or **S3 + DuckDB**, while relational configs/datasets live in **PostgreSQL**.
 - **Optional HoneyHive / OTel Collector Export**: When `HONEYHIVE_API_KEY` or `OTEL_OTLP_ENABLED=true` is set, `BatchSpanProcessor` also exports OTLP/HTTP traces to `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://localhost:4318/v1/traces` for Docker Collector or `https://api.honeyhive.ai/opentelemetry/v1/traces` directly).

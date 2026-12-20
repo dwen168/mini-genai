@@ -364,7 +364,7 @@ app.post('/v1/conversations/turns', async (req, res) => {
             );
           }
           if (!agentRes.ok) {
-            if (agentRes.status === 403 || agentData?.error?.type === 'guardrail_violation') {
+            if (agentRes.status === 403 || agentRes.status === 429 || agentData?.error?.type === 'guardrail_violation') {
               session.history.pop();
               return res.status(agentRes.status).json({ ...agentData, routedAgent: routedId, traceId });
             }
@@ -464,7 +464,7 @@ app.post('/v1/conversations/turns', async (req, res) => {
           );
         }
         if (!agentRes.ok) {
-          if (agentRes.status === 403 || gwData?.error?.type === 'guardrail_violation') {
+          if (agentRes.status === 403 || agentRes.status === 429 || gwData?.error?.type === 'guardrail_violation') {
             session.history.pop();
             return res.status(agentRes.status).json({ ...gwData, routedAgent: routedId, traceId });
           }

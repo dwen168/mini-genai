@@ -3,7 +3,7 @@
 ## Overview
 
 `mini-genai` separates **Shared AI PaaS Services (`genai-platform/`, 6 microservices)** from **Standalone Agents (`agents/`)** and **MCP Tool Servers (`mcps/`)**:
-- **Caller-invoked Guardrails**: `genai-cm`, `agents/*`, and `@mini-genai/sdk` invoke `genai-guardrails` (`:4001`) directly; `genai-gateway` (`:4000`) performs **no content inspection**.
+- **Hybrid Guardrails Enforcement**: `genai-cm`, `agents/*`, and `@mini-genai/sdk` invoke `genai-guardrails` (`:4001`) and receive a signed `x-guardrail-token`; if a caller hits `genai-gateway` (`:4000`) directly without a valid token, Gateway forcibly runs `baseline` guardrails inline. Direct calls to `genai-llm-proxy` (`:4002`) without `x-platform-internal-token` are rejected (`403`).
 - **Layer 3 Agents & A2A (`agents/`)**: `tenant-agent` (`:4005`), `polish-agent` (`:4010`), `calculator-agent` (`:4011` → `mcps/calculator-mcp:4020`), and **A2A Stock Multi-Agent** (`stock-advisor-agent:4012` → `stock-technical-agent:4013`, `stock-fundamental-agent:4014`, `stock-scoring-agent:4015`).
 - **Portkey-style Gateway (`:4000`)**: Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace rate limits (`429`), retry + fallback routing, async Online Eval, and serves the **Platform Console UI**.
 
@@ -48,7 +48,7 @@ flowchart LR
      - [agents/stock-technical-agent/server.js](../agents/stock-technical-agent/server.js) (`:4013`), [agents/stock-fundamental-agent/server.js](../agents/stock-fundamental-agent/server.js) (`:4014`), [agents/stock-scoring-agent/server.js](../agents/stock-scoring-agent/server.js) (`:4015`): Sub-agents orchestrated via A2A (and also directly callable from CM). Every sub-agent invokes `genai-guardrails`, `genai-gateway`, `genai-llm-proxy`, `genai-eval`, and OTel under the same `traceId`.
 
 3. **Portkey-style LLM Gateway (`genai-gateway`, Port `4000`)** — [gatewayService.js](../genai-platform/src/services/gatewayService.js)
-   - Performs **no content inspection** (`contentInspection: false`). Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace RPM rate limiting (`429`), retry + fallback routing, and async Online Eval.
+   - Enforces **FinOps daily tenant quotas** (default `10` req/day per workspace, cutting off LLM authorization with `429 daily_quota_exceeded`), verifies signed `x-guardrail-token` (`attested_by_sdk`) and forcibly enforces `baseline` guardrails inline (`gateway_enforced_baseline`) if missing/invalid, enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), RPM rate limiting (`429`), retry + fallback routing, and async Online Eval. See [gateway-architecture.md](gateway-architecture.md).
 
 4. **Guardrails Service (`genai-guardrails`, Port `4001`)** — [guardrailsService.js](../genai-platform/src/services/guardrailsService.js)
    - Caller-invoked policy engine merging `baseline.json` (mandatory) + `templates/<name>.json` + `app customRules` via [policyLoader.js](../genai-platform/src/guardrails/policyLoader.js). See [guardrail-architecture.md](guardrail-architecture.md).
