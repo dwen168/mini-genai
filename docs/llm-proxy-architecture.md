@@ -1,0 +1,41 @@
+# LLM Proxy Architecture (`genai-llm-proxy`)
+
+## Overview
+
+`genai-llm-proxy` (Port `4002`, `OTEL_SERVICE_NAME=genai-llm-proxy`) is the centralized **model routing, resilience, and provider adapter** microservice of `mini-genai` (mirroring the Portkey LLM Gateway data-plane provider layer).
+
+All LLM calls from `genai-gateway` (`:4000`), `genai-guardrails` (`:4001` L2 `llm_judge`), and `genai-eval` (`:4003` LLM-as-a-Judge) flow through `genai-llm-proxy` so that provider credentials, retry/fallback policies, dynamic model discovery, and OpenTelemetry GenAI semantic conventions are managed in one place.
+
+Diagram source: [llm-proxy-architecture.drawio](llm-proxy-architecture.drawio)
+
+---
+
+## 1. Core Components
+
+1. **Service Entrypoint ([llmProxyService.js](../genai-platform/src/services/llmProxyService.js))**:
+   - `POST /v1/proxy/completions`: Validates `messages`, wraps the call in `llm_proxy.service.completions` OTel span, and delegates to `invokeLLM()`.
+   - `GET /v1/models`: Combines static `MODEL_CATALOG` entries (`mock`, `openai`, `google`) with live **Ollama auto-discovery** (`GET <OLLAMA_BASE_URL>/api/tags` with 1.5s timeout).
+   - `GET / PUT /v1/proxy/providers`: Reads and updates runtime provider settings (`ollama.baseUrl`, `openai.baseUrl` / `apiKey`, `google.baseUrl` / `apiKey`) from the Platform Console **LLM Proxy** tab (proxied via `genai-gateway` and persisted in SQLite `platform_settings`).
+
+2. **Resilience & Routing Engine ([llmProxy.js](../genai-platform/src/proxy/llmProxy.js))**:
+   - **`invokeLLM()`**: Executes up to `retries + 1` attempts against the primary `modelId` (`provider/model`).
+   - **Automatic Fallback**: If all primary attempts fail and `fallbackModel` is specified (and differs from `modelId`), automatically routes to `fallbackModel` and returns `fallbackUsed: true`, `fallbackFrom`, and `primaryError`.
+
+3. **Provider Adapters ([providers.js](../genai-platform/src/proxy/providers.js))**:
+   - `mock` (`callMock`): Deterministic zero-dependency demo responses (`mock/demo`).
+   - `ollama` (`callOllama`): Local Ollama `/api/chat` adapter.
+   - `openai` (`callOpenAI`): OpenAI-compatible `/chat/completions` adapter (also supports OpenAI-compatible endpoints via custom `baseUrl`).
+   - `google` (`callGoogle`): Google Gemini `generateContent` REST adapter.
+
+---
+
+## 2. Observability & OTel GenAI Semantic Conventions
+
+Each upstream provider attempt creates a child span `llm.proxy.<provider>` carrying:
+- `gen_ai.system`, `gen_ai.request.model`, `llm.model_id`, `gen_ai.request.temperature`
+- `gen_ai.prompt`, `gen_ai.completion`
+- `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.total_tokens`
+- `llm.latency_ms`
+- Multi-tenant & correlation attributes: `agent.id`, `session.id`, `tenant.business_unit`, `tenant.client_id`, `tenant.workspace_id`
+
+All spans are persisted by `LocalSqliteSpanExporter` into `genai-platform/data/platform.db` (`spans` table) and optionally exported via OTLP/HTTP to OTel Collector / HoneyHive.

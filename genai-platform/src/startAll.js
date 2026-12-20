@@ -4,6 +4,7 @@ const services = [
   { name: 'genai-guardrails', entry: './src/services/guardrailsService.js' },
   { name: 'genai-llm-proxy', entry: './src/services/llmProxyService.js' },
   { name: 'genai-eval', entry: './src/services/evalService.js' },
+  { name: 'genai-registry', entry: './src/services/registryService.js' },
   { name: 'genai-gateway', entry: './src/services/gatewayService.js' },
   { name: 'genai-cm', entry: './src/services/cmService.js' },
 ];

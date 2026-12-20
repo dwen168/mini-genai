@@ -4,9 +4,9 @@
 - Node.js 20+ (tested on Node 26)
 - Docker (optional, for running the local OpenTelemetry Collector)
 - Ollama (optional, for local models — `genai-llm-proxy` auto-discovers installed Ollama models)
-- OpenAI / Google Gemini / HoneyHive API keys (optional — `mock/demo` works out of the box)
+- OpenAI / Anthropic / Google Gemini / HoneyHive API keys (optional — `mock/demo` works out of the box)
 
-## 1. Configure & Start `genai-platform` (5 Shared PaaS Microservices)
+## 1. Configure & Start `genai-platform` (6 Shared PaaS Microservices)
 
 ```bash
 cd genai-platform
@@ -15,38 +15,43 @@ npm install
 npm start
 ```
 
-`npm start` launches the 5 shared PaaS services via [startAll.js](../genai-platform/src/startAll.js):
+`npm start` launches the 6 shared PaaS services via [startAll.js](../genai-platform/src/startAll.js):
 - `genai-gateway` on `http://localhost:4000` (Portkey-style + Platform Console UI)
 - `genai-guardrails` on `http://localhost:4001` (caller-invoked guardrails, L1 + L2 `llm_judge`)
 - `genai-llm-proxy` on `http://localhost:4002` (provider routing + retry/fallback)
 - `genai-eval` on `http://localhost:4003` (offline + async online eval)
 - `genai-cm` on `http://localhost:4004` (Conversation Manager)
+- `genai-registry` on `http://localhost:4006` (Agent Registry & A2A Discovery)
 
 ## 1b. Start Standalone Agents (`agents/`) & MCP Servers (`mcps/`)
 
 In separate terminals:
 ```bash
-cd mcps/calculator-mcp && npm install && npm start      # Port 4020
-cd agents/tenant-agent && npm install && npm start      # Port 4005 (support/coding/general)
-cd agents/polish-agent && npm install && npm start      # Port 4010 (article polish)
-cd agents/calculator-agent && npm install && npm start  # Port 4011 (uses calculator-mcp)
+cd mcps/calculator-mcp && npm install && npm start            # Port 4020
+cd agents/tenant-agent && npm install && npm start            # Port 4005 (support/coding/general)
+cd agents/polish-agent && npm install && npm start            # Port 4010 (article polish)
+cd agents/calculator-agent && npm install && npm start        # Port 4011 (uses calculator-mcp)
+cd agents/stock-technical-agent && npm install && npm start   # Port 4013 (A2A sub-agent)
+cd agents/stock-fundamental-agent && npm install && npm start # Port 4014 (A2A sub-agent)
+cd agents/stock-scoring-agent && npm install && npm start     # Port 4015 (A2A sub-agent)
+cd agents/stock-advisor-agent && npm install && npm start     # Port 4012 (A2A primary orchestrator)
 ```
 
-You can also run each service individually in separate terminals:
+You can also run each platform service individually in separate terminals:
 ```bash
 npm run start:guardrails
 npm run start:proxy
 npm run start:eval
 npm run start:gateway
 npm run start:cm
+npm run start:registry
 ```
 
-### Optional: Configure Real Providers
-Edit `genai-platform/.env`:
+### Optional: Configure Real Providers (`.env` or Console UI)
+You can configure providers in `genai-platform/.env` **or** live in the **LLM Proxy** tab of the Platform Console (`http://localhost:4000/`):
 - **Ollama**: Ensure Ollama is running (`ollama serve`) and pull a model (e.g., `ollama pull gemma3:4b`). `GET /v1/models` automatically lists all installed Ollama models.
-- **L2 Semantic Guardrail Judge**: Configure `GUARDRAILS_LLM_MODEL` in `genai-platform/.env` (defaults to `ollama/gemma3:4b`; can be set to `openai/gpt-4o` or any configured model).
-- **OpenAI**: Set `OPENAI_API_KEY=sk-...`.
-- **Google Gemini**: Set `GOOGLE_API_KEY=...`.
+- **L2 Semantic Guardrail Judge**: Configure `GUARDRAILS_LLM_MODEL` in `.env` or in **Guardrails Studio** (defaults to `ollama/gemma3:4b`; can be set to `openai/gpt-4o` or any configured model).
+- **Cloud Providers (OpenAI / Anthropic / Google Gemini)**: Set API keys in `.env` (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`) or configure them via the **LLM Proxy** tab (stored in SQLite).
 
 ## 2. Optional: Start OpenTelemetry Collector -> HoneyHive
 
@@ -62,7 +67,7 @@ Edit `genai-platform/.env`:
 
 ## 3. Start the Node.js Chatbot (`app/`)
 
-In a second terminal:
+In another terminal:
 ```bash
 cd app
 cp .env.example .env
@@ -86,14 +91,18 @@ SESSION_ID=shared-demo npm run cli
 2. **Template + App Redaction**: Click **Test Template + App Redaction**. Notice CM routes to `support-agent`, email & phone are masked by `customer-support`, and `TICKET-12345` is masked as `[REDACTED_TICKET]`.
 3. **App Custom Rule Block**: Click **Test App Custom Rule Block**. Blocked with HTTP `403` by `chatbot_block_competitors`.
 4. **CM General Guardrail / Baseline Block**: Click **Test Baseline Injection Block**. Blocked with HTTP `403` before reaching the LLM.
-5. **Offline & Online Eval**:
+5. **A2A Stock Analysis**: Ask e.g. `"Analyze NVDA stock over the past 3 months"`. CM routes to `stock-advisor-agent` (`:4012`), which delegates via A2A to `stock-technical-agent` (`:4013`), `stock-fundamental-agent` (`:4014`), and `stock-scoring-agent` (`:4015`)—all sharing one `traceId`. Asking specifically for `"technical analysis of NVDA"` routes directly to `stock-technical-agent`.
+6. **Human Handoff (`eject / transfer`)**: Send `"转人工"` (or `"human agent"`), or disable/delete an agent in **Agent Registry** and trigger it. CM automatically hands off to `live-agent-queue` (`handoff=true`) with full context preserved and `cm.handoff=true` recorded in OTel.
+6. **Offline & Online Eval**:
    - Run offline regression suite: `curl -X POST http://localhost:4000/v1/eval/offline -H "Content-Type: application/json" -d '{"dataset":"chatbot-golden","model":"mock/demo"}'`
    - Inspect live async online evals: `curl http://localhost:4000/v1/eval/runs`
-6. **Platform Console UI & Distributed Trace Inspection**:
+7. **Platform Console UI & Distributed Trace Inspection**:
    - Open **`http://localhost:4000/`** (no HoneyHive API key needed — backed by local **SQLite** `genai-platform/data/platform.db`):
-     - **Overview & Health**: Live status of all 5 PaaS microservices and `agents/tenant-agent`.
+     - **Overview & Health**: Live status of all 5 PaaS microservices and standalone agents.
      - **Sessions (Journey)**: Track any customer `sessionId` turn-by-turn (routed agents, guardrails, RAG/MCP hits, and components touched).
-     - **Session Flow (Animation)**: Enter a `sessionId` to dynamically generate and animate the exact component flow from SQLite traces.
+     - **Session Flow (Animation)**: Enter a `sessionId` to animate the exact runtime path from SQLite traces + `conversation_turns` (supports **Pause / Resume**, block reason details, and A2A sub-agent paths).
      - **Traces (SQLite)**: Click any `traceId` to inspect spans across `genai-cm`, `genai-guardrails`, `genai-gateway`, `genai-llm-proxy`, and `genai-eval`.
-     - **Guardrails Studio**: Edit `baseline`, `default`, `customer-support` rules and test in the sandbox.
-     - **Eval Studio**: Edit `chatbot-golden`, run Offline Eval, and inspect Offline + Async Online Eval scores.
+     - **Guardrails Studio**: Edit `baseline`, `default`, `customer-support` rules, configure L2 `llm_judge`, and test in the sandbox.
+     - **Eval Studio**: Edit `chatbot-golden`, toggle **LLM-as-a-Judge** + select a judge model, run Offline Eval, and inspect Offline + Async Online Eval scores.
+     - **LLM Proxy**: Configure Ollama / OpenAI / Anthropic / Google Gemini API keys, base URLs, default models, and test provider connectivity.
+     - **Agent Registry**: Register/edit agents, probe live `/health` status, configure intent keywords & A2A capabilities, and bind per-agent Default LLM & Guardrail templates.

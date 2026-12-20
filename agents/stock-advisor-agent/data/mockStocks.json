@@ -1,0 +1,90 @@
+{
+  "AAPL": {
+    "company": "Apple Inc.",
+    "technical": {
+      "startPrice": 212.4,
+      "currentPrice": 238.6,
+      "return3mPct": 12.34,
+      "ma20": 231.5,
+      "ma50": 224.8,
+      "rsi14": 61.4,
+      "support": 225.0,
+      "resistance": 244.0,
+      "avgVolume": "52.4M",
+      "monthlyPrices": [212.4, 223.1, 230.8, 238.6]
+    },
+    "fundamental": {
+      "peRatio": 31.2,
+      "revenueGrowthPct": 8.4,
+      "grossMarginPct": 46.2,
+      "debtToEquity": 1.45,
+      "earningsNote": "Q4 EPS beat consensus by 4.1%; Services revenue hit record high."
+    }
+  },
+  "NVDA": {
+    "company": "NVIDIA Corporation",
+    "technical": {
+      "startPrice": 118.5,
+      "currentPrice": 146.2,
+      "return3mPct": 23.38,
+      "ma20": 140.1,
+      "ma50": 132.7,
+      "rsi14": 66.8,
+      "support": 134.0,
+      "resistance": 152.0,
+      "avgVolume": "285.0M",
+      "monthlyPrices": [118.5, 129.4, 138.9, 146.2]
+    },
+    "fundamental": {
+      "peRatio": 36.5,
+      "revenueGrowthPct": 78.0,
+      "grossMarginPct": 74.6,
+      "debtToEquity": 0.41,
+      "earningsNote": "Data center demand remains supply-constrained with strong Blackwell ramp."
+    }
+  },
+  "CBA": {
+    "company": "Commonwealth Bank of Australia",
+    "technical": {
+      "startPrice": 138.2,
+      "currentPrice": 151.9,
+      "return3mPct": 9.91,
+      "ma20": 148.5,
+      "ma50": 144.0,
+      "rsi14": 58.2,
+      "support": 145.0,
+      "resistance": 155.0,
+      "avgVolume": "2.1M",
+      "monthlyPrices": [138.2, 143.0, 147.6, 151.9]
+    },
+    "fundamental": {
+      "peRatio": 24.8,
+      "revenueGrowthPct": 5.2,
+      "grossMarginPct": 58.1,
+      "debtToEquity": 1.12,
+      "earningsNote": "Stable net interest margin and low credit impairment charges."
+    }
+  },
+  "TSLA": {
+    "company": "Tesla, Inc.",
+    "technical": {
+      "startPrice": 265.0,
+      "currentPrice": 248.4,
+      "return3mPct": -6.26,
+      "ma20": 254.2,
+      "ma50": 258.9,
+      "rsi14": 41.5,
+      "support": 240.0,
+      "resistance": 270.0,
+      "avgVolume": "89.3M",
+      "monthlyPrices": [265.0, 259.5, 252.0, 248.4]
+    },
+    "fundamental": {
+      "peRatio": 68.4,
+      "revenueGrowthPct": 6.1,
+      "grossMarginPct": 18.2,
+      "debtToEquity": 0.19,
+      "earningsNote": "Auto margin pressure offset partially by record energy storage deployments."
+    }
+  }
+}

@@ -1,73 +1,135 @@
-<mxfile host="65bd71144e">
-    <diagram id="cm-arch" name="Conversation Manager Architecture">
-        <mxGraphModel dx="906" dy="1081" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1360" pageHeight="819" background="#ffffff" math="0" shadow="0">
-            <root>
-                <mxCell id="0"/>
-                <mxCell id="1" parent="0"/>
-                <mxCell id="title" value="Mini GenAI — Multi-Channel Conversation Manager (CM) Architecture" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="20" width="760" height="36" as="geometry"/>
-                </mxCell>
-                <mxCell id="channels-group" value="Conversational Channels (Share CM)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="80" width="230" height="270" as="geometry"/>
-                </mxCell>
-                <mxCell id="ch-web" value="Web Chatbot (app/)&#10;channel: &quot;web&quot; (Port 3000)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="channels-group" vertex="1">
-                    <mxGeometry x="25" y="45" width="180" height="55" as="geometry"/>
-                </mxCell>
-                <mxCell id="ch-cli" value="CLI Chatbot (app/)&#10;channel: &quot;cli&quot;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="channels-group" vertex="1">
-                    <mxGeometry x="25" y="118" width="180" height="55" as="geometry"/>
-                </mxCell>
-                <mxCell id="ch-other" value="Future Channels&#10;(Slack / Mobile / WhatsApp)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;dashed=1;fontSize=11;fontColor=#0f172a;" parent="channels-group" vertex="1">
-                    <mxGeometry x="25" y="192" width="180" height="55" as="geometry"/>
-                </mxCell>
-                <mxCell id="nonconv-group" value="Non-Conversational Agents (Bypass CM)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="420" width="230" height="150" as="geometry"/>
-                </mxCell>
-                <mxCell id="nonconv-agents" value="Batch / Webhook /&#10;Offline Eval Runner&#10;(Stateless, no session needed)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontSize=11;fontColor=#0f172a;" parent="nonconv-group" vertex="1">
-                    <mxGeometry x="25" y="50" width="180" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="cm-group" value="Conversation Manager — genai-cm (Port 4004)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#fefce8;strokeColor=#ca8a04;fontStyle=1;fontSize=13;startSize=28;fontColor=#713f12;" parent="1" vertex="1">
-                    <mxGeometry x="370" y="80" width="460" height="270" as="geometry"/>
-                </mxCell>
-                <mxCell id="cm-general-gr" value="1. General Rule Check&#10;Calls genai-guardrails (:4001)&#10;Blocks/redacts before routing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" parent="cm-group" vertex="1">
-                    <mxGeometry x="25" y="48" width="190" height="80" as="geometry"/>
-                </mxCell>
-                <mxCell id="cm-router" value="2. Agent Router&#10;• support-agent&#10;• coding-agent&#10;• general-agent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="cm-group" vertex="1">
-                    <mxGeometry x="245" y="48" width="190" height="80" as="geometry"/>
-                </mxCell>
-                <mxCell id="cm-session" value="3. Shared Multi-Channel Session Store&#10;GET / POST / DELETE /v1/conversations/*&#10;Maintains history[] &amp; channels[] per sessionId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="cm-group" vertex="1">
-                    <mxGeometry x="25" y="165" width="410" height="80" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-cm-1-2" value="Allow" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#ca8a04;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#fefce8;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="cm-group" source="cm-general-gr" target="cm-router" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-cm-2-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#ca8a04;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" parent="cm-group" source="cm-router" target="cm-session" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="core-group" value="Core GenAI Execution &amp; Governance Backbone" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" parent="1" vertex="1">
-                    <mxGeometry x="370" y="420" width="910" height="150" as="geometry"/>
-                </mxCell>
-                <mxCell id="gw" value="genai-gateway (:4000)&#10;Baseline Guardrails Safety Net&#10;+ Agent Orchestration" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="core-group" vertex="1">
-                    <mxGeometry x="25" y="48" width="210" height="80" as="geometry"/>
-                </mxCell>
-                <mxCell id="gr" value="genai-guardrails (:4001)&#10;Baseline + Template + App Rules" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" parent="core-group" vertex="1">
-                    <mxGeometry x="280" y="48" width="190" height="80" as="geometry"/>
-                </mxCell>
-                <mxCell id="px" value="genai-llm-proxy (:4002)&#10;Ollama / OpenAI / Google / Mock" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontSize=11;fontColor=#0f172a;" parent="core-group" vertex="1">
-                    <mxGeometry x="500" y="48" width="190" height="80" as="geometry"/>
-                </mxCell>
-                <mxCell id="ev" value="genai-eval (:4003)&#10;Offline &amp; Online Eval" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" parent="core-group" vertex="1">
-                    <mxGeometry x="720" y="48" width="165" height="80" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-ch-cm" value="@mini-genai/sdk&#10;conversations.send()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="channels-group" target="cm-group" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-nonconv-gw" value="Bypass CM&#10;(Direct Gateway Call)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#475569;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="nonconv-agents" target="gw" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-cm-gw" value="POST /v1/chat/completions&#10;(systemPrompt + history + agent_id)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16a34a;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.29;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="cm-session" target="gw" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-            </root>
-        </mxGraphModel>
-    </diagram>
+<mxfile host="app.diagrams.net" modified="2026-12-20T11:42:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="cm-arch" name="Conversation Manager Architecture">
+    <mxGraphModel dx="1440" dy="860" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="860" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Mini GenAI — Multi-Channel Conversation Manager (CM) Architecture" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="760" height="36" as="geometry" />
+        </mxCell>
+
+        <!-- Channels -->
+        <mxCell id="channels-group" value="Conversational Channels (Share CM)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="240" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="ch-web" value="Web Chatbot (app/)&#xa;channel: &quot;web&quot; (Port 3000)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="channels-group">
+          <mxGeometry x="25" y="45" width="190" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="ch-cli" value="CLI Chatbot (app/)&#xa;channel: &quot;cli&quot;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="channels-group">
+          <mxGeometry x="25" y="118" width="190" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="ch-other" value="Future Channels&#xa;(Slack / Mobile / WhatsApp)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;dashed=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="channels-group">
+          <mxGeometry x="25" y="192" width="190" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Human Handoff Queue -->
+        <mxCell id="handoff-box" value="Human Handoff (live-agent-queue)&#xa;Triggered on: user request, no agent found,&#xa;agent unavailable, or unable to answer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe4e6;strokeColor=#e11d48;fontStyle=1;fontSize=11;fontColor=#881337;" vertex="1" parent="1">
+          <mxGeometry x="40" y="385" width="240" height="110" as="geometry" />
+        </mxCell>
+
+        <!-- Non-Conversational Callers -->
+        <mxCell id="nonconv-group" value="Non-Conversational Callers (Bypass CM)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" vertex="1" parent="1">
+          <mxGeometry x="40" y="540" width="240" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="nonconv-agents" value="Batch / Webhook / A2A Sub-Agents&#xa;Offline Eval Runner&#xa;(Stateless, no CM session needed)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontSize=11;fontColor=#0f172a;" vertex="1" parent="nonconv-group">
+          <mxGeometry x="25" y="50" width="190" height="88" as="geometry" />
+        </mxCell>
+
+        <!-- Conversation Manager -->
+        <mxCell id="cm-group" value="Conversation Manager — genai-cm (Port 4004)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#fefce8;strokeColor=#ca8a04;fontStyle=1;fontSize=13;startSize=28;fontColor=#713f12;" vertex="1" parent="1">
+          <mxGeometry x="400" y="80" width="490" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="cm-general-gr" value="1. Inbound Rule Check&#xa;Calls genai-guardrails (:4001)&#xa;Blocks/redacts before routing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" vertex="1" parent="cm-group">
+          <mxGeometry x="25" y="48" width="200" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="cm-router" value="2. Intent &amp; Agent Router&#xa;• tenant / polish / calculator&#xa;• stock-advisor (A2A)&#xa;• stock-technical / fundamental" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="cm-group">
+          <mxGeometry x="265" y="48" width="200" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="cm-session" value="3. Shared Multi-Channel Session Store &amp; Turn Persistence&#xa;GET / POST / DELETE /v1/conversations/*&#xa;Maintains history[], channels[], activeAgent + SQLite conversation_turns" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="cm-group">
+          <mxGeometry x="25" y="165" width="440" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-cm-1-2" value="Allow" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#ca8a04;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#fefce8;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="cm-group" source="cm-general-gr" target="cm-router">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-cm-2-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#ca8a04;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.77;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="cm-group" source="cm-router" target="cm-session">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Layer 3: Standalone Agents -->
+        <mxCell id="agents-group" value="Layer 3: Standalone Agents (agents/ + mcps/)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eef2ff;strokeColor=#4f46e5;fontStyle=1;fontSize=13;startSize=28;fontColor=#312e81;" vertex="1" parent="1">
+          <mxGeometry x="990" y="80" width="390" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="ag-tenant" value="tenant-agent (:4005)&#xa;support / coding / general" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4f46e5;fontSize=11;fontColor=#0f172a;" vertex="1" parent="agents-group">
+          <mxGeometry x="20" y="48" width="165" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ag-polish" value="polish-agent (:4010)&#xa;Multi-turn style rewrite" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4f46e5;fontSize=11;fontColor=#0f172a;" vertex="1" parent="agents-group">
+          <mxGeometry x="205" y="48" width="165" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ag-calc" value="calculator-agent (:4011)&#xa;→ calculator-mcp (:4020)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4f46e5;fontSize=11;fontColor=#0f172a;" vertex="1" parent="agents-group">
+          <mxGeometry x="20" y="130" width="165" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ag-stock" value="stock-advisor (:4012)&#xa;A2A → tech/fund/scoring" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0e7ff;strokeColor=#4f46e5;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="agents-group">
+          <mxGeometry x="205" y="130" width="165" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ag-sdk" value="All agents use @mini-genai/sdk + propagate W3C traceparent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4f46e5;dashed=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="agents-group">
+          <mxGeometry x="20" y="210" width="350" height="42" as="geometry" />
+        </mxCell>
+
+        <!-- Core GenAI Platform Backbone -->
+        <mxCell id="core-group" value="Core GenAI Platform Services (genai-platform/)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" vertex="1" parent="1">
+          <mxGeometry x="400" y="540" width="980" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="gw" value="genai-gateway (:4000)&#xa;Rate Limit, Multi-Tenant Headers&#xa;&amp; Routing (No Content Inspection)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="core-group">
+          <mxGeometry x="25" y="50" width="220" height="88" as="geometry" />
+        </mxCell>
+        <mxCell id="gr" value="genai-guardrails (:4001)&#xa;L1 Rules + L2 LLM Judge&#xa;(CM Inbound + Caller Checks)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" vertex="1" parent="core-group">
+          <mxGeometry x="275" y="50" width="215" height="88" as="geometry" />
+        </mxCell>
+        <mxCell id="px" value="genai-llm-proxy (:4002)&#xa;Ollama / OpenAI / Anthropic /&#xa;Google / Mock" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontSize=11;fontColor=#0f172a;" vertex="1" parent="core-group">
+          <mxGeometry x="520" y="50" width="215" height="88" as="geometry" />
+        </mxCell>
+        <mxCell id="ev" value="genai-eval (:4003)&#xa;Offline &amp; Online Eval&#xa;(Heuristic + LLM-as-a-Judge)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" vertex="1" parent="core-group">
+          <mxGeometry x="765" y="50" width="190" height="88" as="geometry" />
+        </mxCell>
+
+        <!-- Cross-Container Connectors -->
+        <mxCell id="e-ch-cm" value="@mini-genai/sdk&#xa;conversations.send()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="channels-group" target="cm-group">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-cm-agents" value="Route +&#xa;traceparent" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4f46e5;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="cm-group" target="agents-group">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-cm-gr" value="Inbound Guardrail Check" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=1.5;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cm-group" target="gr">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="645" y="440" />
+              <mxPoint x="783" y="440" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-agents-core" value="SDK: Guardrails + Gateway + LLM Proxy + Eval" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16a34a;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="agents-group" target="core-group">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-nonconv-gw" value="Bypass CM&#xa;(SDK Direct)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#475569;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="nonconv-agents" target="gw">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-cm-handoff" value="eject / transfer" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#e11d48;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#881337;labelBackgroundColor=#ffffff;exitX=0;exitY=0.82;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="cm-group" target="handoff-box">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="340" y="301" />
+              <mxPoint x="340" y="440" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>

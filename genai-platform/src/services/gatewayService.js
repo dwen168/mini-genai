@@ -130,6 +130,27 @@ app.post('/v1/eval/offline', async (req, res) => {
   }
 });
 
+app.get('/v1/eval/config', async (_req, res) => {
+  try {
+    const result = await forwardJson(`${EVAL_URL}/v1/eval/config`);
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Eval service unreachable: ${err.message}` } });
+  }
+});
+
+app.put('/v1/eval/config', async (req, res) => {
+  try {
+    const result = await forwardJson(`${EVAL_URL}/v1/eval/config`, {
+      method: 'PUT',
+      body: JSON.stringify(req.body || {}),
+    });
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Eval service unreachable: ${err.message}` } });
+  }
+});
+
 app.get('/v1/eval/datasets', async (_req, res) => {
   try {
     const result = await forwardJson(`${EVAL_URL}/v1/eval/datasets`);
@@ -177,6 +198,7 @@ app.get('/v1/console/health', async (_req, res) => {
     { name: 'genai-llm-proxy', url: `${LLM_PROXY_URL}/health` },
     { name: 'genai-eval', url: `${EVAL_URL}/health` },
     { name: 'genai-cm', url: `${config.services.cmUrl}/health` },
+    { name: 'genai-registry', url: `${config.services.registryUrl}/health` },
     { name: 'genai-agent', url: `${config.services.agentUrl}/health` },
   ];
   const results = await Promise.all(
@@ -211,6 +233,113 @@ app.get('/v1/console/sessions', (req, res) => {
 app.get('/v1/console/sessions/:sessionId', (req, res) => {
   const turns = getSessionTimeline(req.params.sessionId);
   res.json({ sessionId: req.params.sessionId, turnCount: turns.length, turns });
+});
+
+app.get('/v1/console/proxy-config', async (_req, res) => {
+  let models = [];
+  let providers = {
+    ollama: { baseUrl: config.providers.ollama.baseUrl, configured: true },
+    openai: { baseUrl: config.providers.openai.baseUrl, configured: Boolean(config.providers.openai.apiKey) },
+    google: { baseUrl: config.providers.google.baseUrl, configured: Boolean(config.providers.google.apiKey) },
+  };
+  try {
+    const [mRes, pRes] = await Promise.all([
+      forwardJson(`${LLM_PROXY_URL}/v1/models`),
+      forwardJson(`${LLM_PROXY_URL}/v1/proxy/providers`),
+    ]);
+    models = mRes.data?.data || [];
+    if (pRes.ok) providers = pRes.data;
+  } catch {
+    // fallback to gateway defaults
+  }
+  res.json({
+    rateLimitRpm: config.gateway.rateLimitRpm,
+    defaultFallbackModel: config.gateway.defaultFallbackModel,
+    defaultRetries: config.gateway.defaultRetries ?? 1,
+    onlineEvalEnabled: config.eval.onlineEnabled,
+    providers,
+    models,
+  });
+});
+
+app.put('/v1/console/proxy-config', async (req, res) => {
+  const { rateLimitRpm, defaultFallbackModel, defaultRetries, onlineEvalEnabled, ollamaBaseUrl, openai, google } = req.body || {};
+  if (rateLimitRpm != null) config.gateway.rateLimitRpm = Math.max(1, Number(rateLimitRpm));
+  if (defaultFallbackModel != null) config.gateway.defaultFallbackModel = String(defaultFallbackModel);
+  if (defaultRetries != null) config.gateway.defaultRetries = Math.max(0, Number(defaultRetries));
+  if (onlineEvalEnabled != null) config.eval.onlineEnabled = Boolean(onlineEvalEnabled);
+  if (ollamaBaseUrl) config.providers.ollama.baseUrl = String(ollamaBaseUrl);
+
+  try {
+    await forwardJson(`${LLM_PROXY_URL}/v1/proxy/providers`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        ollama: ollamaBaseUrl ? { baseUrl: ollamaBaseUrl } : undefined,
+        openai,
+        google,
+      }),
+    });
+  } catch {
+    // ignore if proxy unreachable
+  }
+
+  res.json({
+    saved: true,
+    rateLimitRpm: config.gateway.rateLimitRpm,
+    defaultFallbackModel: config.gateway.defaultFallbackModel,
+    defaultRetries: config.gateway.defaultRetries,
+    onlineEvalEnabled: config.eval.onlineEnabled,
+    ollamaBaseUrl: config.providers.ollama.baseUrl,
+  });
+});
+
+// Proxy Agent Registry endpoints for Console UI & external callers
+app.get('/v1/registry/agents', async (req, res) => {
+  try {
+    const qs = new URLSearchParams(req.query).toString();
+    const url = `${config.services.registryUrl}/v1/registry/agents${qs ? `?${qs}` : ''}`;
+    const r = await forwardJson(url);
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
+});
+
+app.post('/v1/registry/agents', async (req, res) => {
+  try {
+    const r = await forwardJson(`${config.services.registryUrl}/v1/registry/agents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req.body || {}),
+    });
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
+});
+
+app.put('/v1/registry/agents/:agentId', async (req, res) => {
+  try {
+    const r = await forwardJson(`${config.services.registryUrl}/v1/registry/agents/${encodeURIComponent(req.params.agentId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req.body || {}),
+    });
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
+});
+
+app.delete('/v1/registry/agents/:agentId', async (req, res) => {
+  try {
+    const r = await forwardJson(`${config.services.registryUrl}/v1/registry/agents/${encodeURIComponent(req.params.agentId)}`, {
+      method: 'DELETE',
+    });
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
 });
 
 /**
@@ -249,7 +378,7 @@ app.post('/v1/chat/completions', async (req, res) => {
       const {
         model = 'mock/demo',
         fallbackModel = config.gateway.defaultFallbackModel,
-        retries = 1,
+        retries = config.gateway.defaultRetries ?? 1,
         messages,
         temperature,
         agent_id: agentId = 'default-agent',
@@ -293,7 +422,7 @@ app.post('/v1/chat/completions', async (req, res) => {
       }
 
       // 3. Async Online Eval (fire-and-forget)
-      if (config.eval.onlineEnabled && agentId !== 'offline-eval-runner') {
+      if (config.eval.onlineEnabled && agentId !== 'offline-eval-runner' && agentId !== 'eval-llm-judge') {
         const lastUser = [...messages].reverse().find((m) => m.role === 'user');
         fetch(`${EVAL_URL}/v1/eval/online`, {
           method: 'POST',

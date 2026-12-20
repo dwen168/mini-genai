@@ -53,9 +53,205 @@ export function getDb() {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_eval_runs_created_at ON eval_runs(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS agent_registry (
+      agent_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      endpoint_url TEXT NOT NULL,
+      handle_path TEXT DEFAULT '/handle',
+      health_url TEXT DEFAULT '',
+      agent_type TEXT DEFAULT 'conversational',
+      default_model TEXT DEFAULT '',
+      fallback_model TEXT DEFAULT 'mock/demo',
+      guardrail_template TEXT DEFAULT 'default',
+      intent_keywords_json TEXT DEFAULT '[]',
+      capabilities_json TEXT DEFAULT '[]',
+      cm_routable INTEGER DEFAULT 1,
+      enabled INTEGER DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
   `);
+  seedDefaultAgents(db);
   dbInstance = db;
   return dbInstance;
+}
+
+const DEFAULT_REGISTERED_AGENTS = [
+  {
+    agentId: 'support-agent',
+    name: 'Support Agent',
+    description: 'Handles customer support, tickets, orders, refunds, and account issues',
+    endpointUrl: 'http://localhost:4005',
+    handlePath: '/v1/agents/support-agent/handle',
+    healthUrl: 'http://localhost:4005/health',
+    agentType: 'conversational',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'customer-support',
+    intentKeywords: ['ticket', 'order', 'refund', 'support', 'account', 'password', 'billing', 'help'],
+    capabilities: ['rag', 'mcp'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'coding-agent',
+    name: 'Coding Agent',
+    description: 'Handles programming, debugging, APIs, and technical questions',
+    endpointUrl: 'http://localhost:4005',
+    handlePath: '/v1/agents/coding-agent/handle',
+    healthUrl: 'http://localhost:4005/health',
+    agentType: 'conversational',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: ['code', 'bug', 'api', 'javascript', 'node', 'python', 'sql', 'error', 'debug'],
+    capabilities: ['rag'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'general-agent',
+    name: 'General Agent',
+    description: 'General-purpose conversational assistant (default fallback)',
+    endpointUrl: 'http://localhost:4005',
+    handlePath: '/v1/agents/general-agent/handle',
+    healthUrl: 'http://localhost:4005/health',
+    agentType: 'conversational',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: [],
+    capabilities: ['general'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'polish-agent',
+    name: 'Polish Agent',
+    description: 'Multi-turn article polishing & rewriting agent with style selection',
+    endpointUrl: 'http://localhost:4010',
+    handlePath: '/handle',
+    healthUrl: 'http://localhost:4010/health',
+    agentType: 'conversational',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: ['polish', 'rewrite', 'article', '润色', '改写', '文章'],
+    capabilities: ['multi-turn', 'writing'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'calculator-agent',
+    name: 'Calculator Agent',
+    description: 'Math & expression evaluation agent backed by calculator-mcp',
+    endpointUrl: 'http://localhost:4011',
+    handlePath: '/handle',
+    healthUrl: 'http://localhost:4011/health',
+    agentType: 'conversational',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: ['calculate', 'calc', 'math', '计算', '算一下'],
+    capabilities: ['mcp:calculator-mcp'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'stock-advisor-agent',
+    name: 'Stock Advisor Agent (A2A)',
+    description: 'Primary stock analysis orchestrator delegating to technical, fundamental & scoring sub-agents',
+    endpointUrl: 'http://localhost:4012',
+    handlePath: '/handle',
+    healthUrl: 'http://localhost:4012/health',
+    agentType: 'a2a_orchestrator',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla', '股票', '走势'],
+    capabilities: ['a2a', 'stock-analysis'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'stock-technical-agent',
+    name: 'Stock Technical Sub-Agent',
+    description: 'Analyzes 3-month price momentum, MAs, RSI, support/resistance',
+    endpointUrl: 'http://localhost:4013',
+    handlePath: '/handle',
+    healthUrl: 'http://localhost:4013/health',
+    agentType: 'a2a_subagent',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: ['technical', '技术分析', '技术面'],
+    capabilities: ['a2a:technical-analysis'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'stock-fundamental-agent',
+    name: 'Stock Fundamental Sub-Agent',
+    description: 'Analyzes P/E, revenue growth, margins, ROE, and debt ratios',
+    endpointUrl: 'http://localhost:4014',
+    handlePath: '/handle',
+    healthUrl: 'http://localhost:4014/health',
+    agentType: 'a2a_subagent',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: ['fundamental', '基本面', '财报'],
+    capabilities: ['a2a:fundamental-analysis'],
+    cmRoutable: true,
+    enabled: true,
+  },
+  {
+    agentId: 'stock-scoring-agent',
+    name: 'Stock Scoring Sub-Agent',
+    description: 'Computes composite 0-100 rating from technical + fundamental reports',
+    endpointUrl: 'http://localhost:4015',
+    handlePath: '/handle',
+    healthUrl: 'http://localhost:4015/health',
+    agentType: 'a2a_subagent',
+    defaultModel: '',
+    fallbackModel: 'mock/demo',
+    guardrailTemplate: 'default',
+    intentKeywords: [],
+    capabilities: ['a2a:scoring'],
+    cmRoutable: false,
+    enabled: true,
+  },
+];
+
+function seedDefaultAgents(db) {
+  const now = new Date().toISOString();
+  const stmt = db.prepare(`
+    INSERT OR IGNORE INTO agent_registry (
+      agent_id, name, description, endpoint_url, handle_path, health_url,
+      agent_type, default_model, fallback_model, guardrail_template,
+      intent_keywords_json, capabilities_json, cm_routable, enabled, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const a of DEFAULT_REGISTERED_AGENTS) {
+    stmt.run(
+      a.agentId,
+      a.name,
+      a.description,
+      a.endpointUrl,
+      a.handlePath,
+      a.healthUrl,
+      a.agentType,
+      a.defaultModel,
+      a.fallbackModel,
+      a.guardrailTemplate,
+      JSON.stringify(a.intentKeywords),
+      JSON.stringify(a.capabilities),
+      a.cmRoutable ? 1 : 0,
+      a.enabled ? 1 : 0,
+      now
+    );
+  }
 }
 
 export function insertSpans(spanRows) {
@@ -188,9 +384,11 @@ export function getSessionTimeline(sessionId) {
       createdAt: spans[0]?.createdAt,
       durationMs: Math.max(...spans.map((s) => s.durationMs || 0), 0),
       services,
+      inProgress: services.includes('genai-cm') && !cmSpan,
       channel: cmSpan?.attributes?.['cm.channel'] || null,
       routedAgent: cmSpan?.attributes?.['cm.routed_agent'] || agentSpan?.attributes?.['agent.id'] || null,
       guardrailDecisions: grInputSpans.map((g) => g.attributes?.['guardrail.decision']).filter(Boolean),
+      guardrailReasons: grInputSpans.map((g) => g.attributes?.['guardrail.reasons']).filter(Boolean),
       ragHits: agentSpan?.attributes?.['agent.rag_hits'] ?? 0,
       toolCalls: agentSpan?.attributes?.['agent.tool_calls'] ?? 0,
       model: llmSpan?.attributes?.['llm.model_id'] || null,
@@ -231,4 +429,112 @@ export function listEvalRuns(limit = 50) {
     `)
     .all(limit);
   return rows.map((r) => JSON.parse(r.summaryJson));
+}
+
+function mapAgentRow(row) {
+  if (!row) return null;
+  let intentKeywords = [];
+  let capabilities = [];
+  try { intentKeywords = JSON.parse(row.intent_keywords_json || '[]'); } catch {}
+  try { capabilities = JSON.parse(row.capabilities_json || '[]'); } catch {}
+  const endpointUrl = String(row.endpoint_url || '').replace(/\/+$/, '');
+  const handlePath = row.handle_path || '/handle';
+  return {
+    agentId: row.agent_id,
+    name: row.name,
+    description: row.description || '',
+    endpointUrl,
+    handlePath,
+    invokeUrl: `${endpointUrl}${handlePath.startsWith('/') ? handlePath : `/${handlePath}`}`,
+    healthUrl: row.health_url || `${endpointUrl}/health`,
+    agentType: row.agent_type || 'conversational',
+    defaultModel: row.default_model || '',
+    fallbackModel: row.fallback_model || 'mock/demo',
+    guardrailTemplate: row.guardrail_template || 'default',
+    intentKeywords,
+    capabilities,
+    cmRoutable: Boolean(row.cm_routable),
+    enabled: Boolean(row.enabled),
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listRegisteredAgents({ enabledOnly = false, cmRoutableOnly = false } = {}) {
+  const db = getDb();
+  const where = [];
+  if (enabledOnly) where.push('enabled = 1');
+  if (cmRoutableOnly) where.push('cm_routable = 1');
+  const sql = `
+    SELECT * FROM agent_registry
+    ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY agent_type ASC, agent_id ASC
+  `;
+  return db.prepare(sql).all().map(mapAgentRow);
+}
+
+export function getRegisteredAgent(agentId) {
+  const db = getDb();
+  const row = db.prepare(`SELECT * FROM agent_registry WHERE agent_id = ?`).get(agentId);
+  return mapAgentRow(row);
+}
+
+export function upsertRegisteredAgent(agent) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const existing = getRegisteredAgent(agent.agentId);
+  const endpointUrl = String(agent.endpointUrl || existing?.endpointUrl || '').replace(/\/+$/, '');
+  const handlePath = agent.handlePath !== undefined ? String(agent.handlePath) : (existing?.handlePath || '/handle');
+  const healthUrl = agent.healthUrl !== undefined ? String(agent.healthUrl) : (existing?.healthUrl || `${endpointUrl}/health`);
+  const intentKeywords = Array.isArray(agent.intentKeywords)
+    ? agent.intentKeywords.map((k) => String(k).trim()).filter(Boolean)
+    : (existing?.intentKeywords || []);
+  const capabilities = Array.isArray(agent.capabilities)
+    ? agent.capabilities.map((c) => String(c).trim()).filter(Boolean)
+    : (existing?.capabilities || []);
+
+  db.prepare(`
+    INSERT INTO agent_registry (
+      agent_id, name, description, endpoint_url, handle_path, health_url,
+      agent_type, default_model, fallback_model, guardrail_template,
+      intent_keywords_json, capabilities_json, cm_routable, enabled, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(agent_id) DO UPDATE SET
+      name = excluded.name,
+      description = excluded.description,
+      endpoint_url = excluded.endpoint_url,
+      handle_path = excluded.handle_path,
+      health_url = excluded.health_url,
+      agent_type = excluded.agent_type,
+      default_model = excluded.default_model,
+      fallback_model = excluded.fallback_model,
+      guardrail_template = excluded.guardrail_template,
+      intent_keywords_json = excluded.intent_keywords_json,
+      capabilities_json = excluded.capabilities_json,
+      cm_routable = excluded.cm_routable,
+      enabled = excluded.enabled,
+      updated_at = excluded.updated_at
+  `).run(
+    agent.agentId,
+    agent.name || existing?.name || agent.agentId,
+    agent.description !== undefined ? String(agent.description) : (existing?.description || ''),
+    endpointUrl,
+    handlePath,
+    healthUrl,
+    agent.agentType || existing?.agentType || 'conversational',
+    agent.defaultModel !== undefined ? String(agent.defaultModel) : (existing?.defaultModel || ''),
+    agent.fallbackModel !== undefined ? String(agent.fallbackModel) : (existing?.fallbackModel || 'mock/demo'),
+    agent.guardrailTemplate || existing?.guardrailTemplate || 'default',
+    JSON.stringify(intentKeywords),
+    JSON.stringify(capabilities),
+    agent.cmRoutable !== undefined ? (agent.cmRoutable ? 1 : 0) : (existing?.cmRoutable ?? true ? 1 : 0),
+    agent.enabled !== undefined ? (agent.enabled ? 1 : 0) : (existing?.enabled ?? true ? 1 : 0),
+    now
+  );
+  return getRegisteredAgent(agent.agentId);
+}
+
+export function deleteRegisteredAgent(agentId) {
+  const db = getDb();
+  const res = db.prepare(`DELETE FROM agent_registry WHERE agent_id = ?`).run(agentId);
+  return res.changes > 0;
 }

@@ -1,0 +1,79 @@
+<mxfile host="65bd71144e">
+    <diagram id="llm-proxy-arch" name="LLM Proxy Architecture">
+        <mxGraphModel dx="906" dy="1081" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="819" background="#ffffff" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="Mini GenAI — LLM Proxy Architecture (genai-llm-proxy :4002)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="20" width="760" height="36" as="geometry"/>
+                </mxCell>
+                <mxCell id="callers-group" value="1. Upstream Platform Callers (via HTTP + traceparent)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="80" width="280" height="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="c-gw" value="genai-gateway (:4000)&#10;Primary Chat Completions&#10;+ Console LLM Proxy Config UI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
+                    <mxGeometry x="25" y="55" width="230" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="c-gr" value="genai-guardrails (:4001)&#10;L2 Semantic Judge (llm_judge)&#10;e.g. ollama/gemma3:4b or gpt-4o" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
+                    <mxGeometry x="25" y="175" width="230" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="c-ev" value="genai-eval (:4003)&#10;LLM-as-a-Judge&#10;(Offline &amp; Online Eval Scoring)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
+                    <mxGeometry x="25" y="295" width="230" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="proxy-group" value="2. genai-llm-proxy (:4002) — Routing, Resilience &amp; Config" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" parent="1" vertex="1">
+                    <mxGeometry x="430" y="80" width="520" height="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="p-api" value="HTTP API (llmProxyService.js)&#10;• POST /v1/proxy/completions&#10;• GET /v1/models (Dynamic Ollama Discovery)&#10;• GET / PUT /v1/proxy/providers (Runtime Keys &amp; URLs)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="proxy-group" vertex="1">
+                    <mxGeometry x="30" y="48" width="460" height="85" as="geometry"/>
+                </mxCell>
+                <mxCell id="p-retry" value="Retry &amp; Fallback Engine (llmProxy.js — invokeLLM)&#10;1. Parse provider/model (parseModelId)&#10;2. Retry primary model up to (retries + 1) attempts&#10;3. Fallback to fallbackModel if primary fails" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="proxy-group" vertex="1">
+                    <mxGeometry x="30" y="168" width="460" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="p-otel" value="OTel GenAI Span Wrapper (llm.proxy.&lt;provider&gt;)&#10;gen_ai.system, request.model, prompt, completion, usage.*_tokens&#10;llm.latency_ms + tenant.* / agent.id / session.id" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f2fe;strokeColor=#0284c7;fontSize=11;fontColor=#0f172a;" parent="proxy-group" vertex="1">
+                    <mxGeometry x="30" y="300" width="460" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-api-retry" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16a34a;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="proxy-group" source="p-api" target="p-retry" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-retry-otel" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#0284c7;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="proxy-group" source="p-retry" target="p-otel" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="providers-group" value="3. Provider Adapters (providers.js)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#fefce8;strokeColor=#ca8a04;fontStyle=1;fontSize=13;startSize=28;fontColor=#713f12;" parent="1" vertex="1">
+                    <mxGeometry x="1060" y="80" width="320" height="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="prov-ollama" value="Ollama (Local)&#10;/api/chat + /api/tags discovery" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="providers-group" vertex="1">
+                    <mxGeometry x="25" y="50" width="270" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="prov-openai" value="OpenAI / Compatible API&#10;/chat/completions (OPENAI_API_KEY)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="providers-group" vertex="1">
+                    <mxGeometry x="25" y="138" width="270" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="prov-google" value="Google Gemini&#10;/models/:generateContent (GOOGLE_API_KEY)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="providers-group" vertex="1">
+                    <mxGeometry x="25" y="226" width="270" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="prov-mock" value="Mock Provider (mock/demo)&#10;Deterministic zero-config demo reply" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;dashed=1;fontSize=11;fontColor=#0f172a;" parent="providers-group" vertex="1">
+                    <mxGeometry x="25" y="314" width="270" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="obs-group" value="4. Persistence &amp; Observability" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="560" width="1340" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="obs-settings" value="SQLite platform_settings (platform.db)&#10;Persists Console LLM Proxy provider keys, baseUrls &amp; default models" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
+                    <mxGeometry x="30" y="45" width="430" height="75" as="geometry"/>
+                </mxCell>
+                <mxCell id="obs-spans" value="SQLite spans Table (LocalSqliteSpanExporter)&#10;Stores llm.proxy.&lt;provider&gt; latency, tokens, prompt/completion &amp; traceId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
+                    <mxGeometry x="500" y="45" width="430" height="75" as="geometry"/>
+                </mxCell>
+                <mxCell id="obs-otlp" value="Optional OTLP/HTTP Export&#10;OTel Collector (:4318) / HoneyHive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;dashed=1;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
+                    <mxGeometry x="970" y="45" width="340" height="75" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-callers-proxy" value="POST /v1/proxy/&#10;completions" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="callers-group" target="proxy-group" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-proxy-prov" value="Adapter&#10;Dispatch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#ca8a04;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="proxy-group" target="providers-group" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-otel-spans" value="Export Spans" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.45;entryY=0;entryDx=0;entryDy=0;" parent="1" source="p-otel" target="obs-spans" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

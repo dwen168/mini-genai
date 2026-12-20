@@ -2,9 +2,9 @@
 
 ## Overview
 
-`mini-genai` separates **Shared AI PaaS Services (`genai-platform/`, 5 microservices)** from **Standalone Agents (`agents/`)** and **MCP Tool Servers (`mcps/`)**:
+`mini-genai` separates **Shared AI PaaS Services (`genai-platform/`, 6 microservices)** from **Standalone Agents (`agents/`)** and **MCP Tool Servers (`mcps/`)**:
 - **Caller-invoked Guardrails**: `genai-cm`, `agents/*`, and `@mini-genai/sdk` invoke `genai-guardrails` (`:4001`) directly; `genai-gateway` (`:4000`) performs **no content inspection**.
-- **Layer 3 Agents (`agents/`)**: `tenant-agent` (`:4005`), `polish-agent` (`:4010`), and `calculator-agent` (`:4011` → `mcps/calculator-mcp:4020`).
+- **Layer 3 Agents & A2A (`agents/`)**: `tenant-agent` (`:4005`), `polish-agent` (`:4010`), `calculator-agent` (`:4011` → `mcps/calculator-mcp:4020`), and **A2A Stock Multi-Agent** (`stock-advisor-agent:4012` → `stock-technical-agent:4013`, `stock-fundamental-agent:4014`, `stock-scoring-agent:4015`).
 - **Portkey-style Gateway (`:4000`)**: Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace rate limits (`429`), retry + fallback routing, async Online Eval, and serves the **Platform Console UI**.
 
 ```mermaid
@@ -13,10 +13,16 @@ flowchart LR
     CLI["CLI Chatbot (app/)"] -->|"channel: cli"| CM
     Batch["Non-Conv Agents<br/>(Batch / Eval)"] -->|"Bypass CM + SDK Guardrails"| Gateway
 
-    CM -->|"/v1/agents/:id/handle"| Agent["genai-agent (:4005)<br/>Tenant RAG + MCP Tools + SDK Guardrails"]
+    CM -->|"/v1/agents/:id/handle"| Agent["tenant-agent (:4005)<br/>polish (:4010) / calc (:4011)"]
+    CM -->|"Stock Intent"| StockPrimary["stock-advisor-agent (:4012)<br/>Primary Agent"]
+    StockPrimary -->|"A2A"| StockSubs["stock-technical (:4013)<br/>stock-fundamental (:4014)<br/>stock-scoring (:4015)"]
     Agent -->|"Caller-invoked Check"| Guardrails["genai-guardrails (:4001)"]
+    StockPrimary -->|"Caller-invoked Check"| Guardrails
+    StockSubs -->|"Caller-invoked Check"| Guardrails
     CM -->|"Inbound Check"| Guardrails
-    Agent -->|"Inference (No Content Inspection)"| Gateway["genai-gateway (:4000)<br/>Multi-tenant + Rate Limit + Fallback"]
+    Agent -->|"Inference"| Gateway["genai-gateway (:4000)<br/>Multi-tenant + Rate Limit + Fallback"]
+    StockPrimary -->|"Inference"| Gateway
+    StockSubs -->|"Inference"| Gateway
 
     Gateway -->|"Retry / Fallback"| Proxy["genai-llm-proxy (:4002)"]
     Gateway -.->|"Async Online Eval"| Eval["genai-eval (:4003)"]
@@ -28,12 +34,18 @@ flowchart LR
 ## Components
 
 1. **Conversation Manager (`genai-cm`, Port `4004`)** — [cmService.js](../genai-platform/src/services/cmService.js)
-   - Shared multi-channel session store (`web`, `cli`, etc.), general inbound guardrail check, and intent/agent router (`support-agent`, `coding-agent`, `general-agent`). See [cm-architecture.md](cm-architecture.md).
+   - Shared multi-channel session store (`web`, `cli`, etc.), general inbound guardrail check, and dynamic intent/agent router powered by `genai-registry`. See [cm-architecture.md](cm-architecture.md).
+
+2. **Agent Registry (`genai-registry`, Port `4006`)** — [registryService.js](../genai-platform/src/services/registryService.js)
+   - Central Control Plane directory (SQLite `agent_registry` table) storing agent endpoints, A2A capabilities, intent keywords, guardrail templates, per-agent `defaultModel` / `fallbackModel`, and live `/health` status. Powers dynamic routing in `genai-cm` and A2A sub-agent discovery in `stock-advisor-agent`.
 
 2. **Standalone Agents (`agents/`) & MCP Servers (`mcps/`)**
    - [agents/tenant-agent/server.js](../agents/tenant-agent/server.js) (`:4005`): `support-agent`, `coding-agent`, `general-agent` with Tenant RAG & tools.
    - [agents/polish-agent/server.js](../agents/polish-agent/server.js) (`:4010`): Article polish agent with style selection; supports CM routing or direct calls.
    - [agents/calculator-agent/server.js](../agents/calculator-agent/server.js) (`:4011`) → [mcps/calculator-mcp/server.js](../mcps/calculator-mcp/server.js) (`:4020`): Calculator agent calling external MCP tool server.
+   - **A2A Stock Multi-Agent**:
+     - [agents/stock-advisor-agent/server.js](../agents/stock-advisor-agent/server.js) (`:4012`): Primary Agent with 3-month mock stock dataset ([mockStocks.json](../agents/stock-advisor-agent/data/mockStocks.json)).
+     - [agents/stock-technical-agent/server.js](../agents/stock-technical-agent/server.js) (`:4013`), [agents/stock-fundamental-agent/server.js](../agents/stock-fundamental-agent/server.js) (`:4014`), [agents/stock-scoring-agent/server.js](../agents/stock-scoring-agent/server.js) (`:4015`): Sub-agents orchestrated via A2A (and also directly callable from CM). Every sub-agent invokes `genai-guardrails`, `genai-gateway`, `genai-llm-proxy`, `genai-eval`, and OTel under the same `traceId`.
 
 3. **Portkey-style LLM Gateway (`genai-gateway`, Port `4000`)** — [gatewayService.js](../genai-platform/src/services/gatewayService.js)
    - Performs **no content inspection** (`contentInspection: false`). Enforces multi-tenant headers (`x-business-unit`, `x-client-id`, `x-workspace-id`), per-workspace RPM rate limiting (`429`), retry + fallback routing, and async Online Eval.

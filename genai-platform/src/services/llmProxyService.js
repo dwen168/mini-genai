@@ -22,8 +22,16 @@ app.get('/health', (_req, res) => {
   });
 });
 
+function withDynamicConfigured(models) {
+  return models.map((m) => {
+    if (m.provider === 'openai') return { ...m, configured: Boolean(config.providers.openai.apiKey) };
+    if (m.provider === 'google') return { ...m, configured: Boolean(config.providers.google.apiKey) };
+    return m;
+  });
+}
+
 async function getDynamicModels() {
-  const nonOllamaModels = MODEL_CATALOG.filter((m) => m.provider !== 'ollama');
+  const nonOllamaModels = withDynamicConfigured(MODEL_CATALOG.filter((m) => m.provider !== 'ollama'));
   try {
     const res = await fetch(`${config.providers.ollama.baseUrl}/api/tags`, {
       signal: AbortSignal.timeout(1500),
@@ -37,11 +45,40 @@ async function getDynamicModels() {
       description: `Local Ollama (${m.details?.parameter_size || 'local'})`,
       configured: true,
     }));
-    return [MODEL_CATALOG[0], ...ollamaModels, ...nonOllamaModels.slice(1)];
+    return [nonOllamaModels[0], ...ollamaModels, ...nonOllamaModels.slice(1)];
   } catch {
-    return MODEL_CATALOG;
+    return withDynamicConfigured(MODEL_CATALOG);
   }
 }
+
+app.get('/v1/proxy/providers', (_req, res) => {
+  res.json({
+    ollama: { baseUrl: config.providers.ollama.baseUrl, configured: true },
+    openai: { baseUrl: config.providers.openai.baseUrl, configured: Boolean(config.providers.openai.apiKey) },
+    google: { baseUrl: config.providers.google.baseUrl, configured: Boolean(config.providers.google.apiKey) },
+  });
+});
+
+app.put('/v1/proxy/providers', (req, res) => {
+  const { openai, google, ollama } = req.body || {};
+  if (openai) {
+    if (openai.apiKey !== undefined && openai.apiKey !== '') config.providers.openai.apiKey = String(openai.apiKey);
+    if (openai.baseUrl) config.providers.openai.baseUrl = String(openai.baseUrl);
+  }
+  if (google) {
+    if (google.apiKey !== undefined && google.apiKey !== '') config.providers.google.apiKey = String(google.apiKey);
+    if (google.baseUrl) config.providers.google.baseUrl = String(google.baseUrl);
+  }
+  if (ollama?.baseUrl) {
+    config.providers.ollama.baseUrl = String(ollama.baseUrl);
+  }
+  res.json({
+    saved: true,
+    ollama: { baseUrl: config.providers.ollama.baseUrl, configured: true },
+    openai: { baseUrl: config.providers.openai.baseUrl, configured: Boolean(config.providers.openai.apiKey) },
+    google: { baseUrl: config.providers.google.baseUrl, configured: Boolean(config.providers.google.apiKey) },
+  });
+});
 
 app.get('/v1/models', async (_req, res) => {
   const data = await getDynamicModels();

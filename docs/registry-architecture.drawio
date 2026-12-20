@@ -1,0 +1,67 @@
+<mxfile host="65bd71144e">
+    <diagram id="registry-arch" name="Agent Registry Architecture">
+        <mxGraphModel dx="906" dy="1081" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="819" background="#ffffff" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="Mini GenAI — Agent Registry Architecture (genai-registry :4006)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="20" width="760" height="36" as="geometry"/>
+                </mxCell>
+                <mxCell id="consumers-group" value="1. Runtime &amp; Admin Consumers" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="80" width="310" height="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="con-cm" value="genai-cm (:4004)&#10;Dynamic Intent Routing&#10;POST /v1/registry/resolve" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fefce8;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="consumers-group" vertex="1">
+                    <mxGeometry x="25" y="55" width="260" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="con-a2a" value="A2A Primary Agents&#10;(e.g. stock-advisor-agent :4012)&#10;GET /v1/registry/agents/:subId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef2ff;strokeColor=#4f46e5;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="consumers-group" vertex="1">
+                    <mxGeometry x="25" y="175" width="260" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="con-ui" value="Platform Console (:4000)&#10;Agent Registry Tab (via Gateway)&#10;CRUD + Health Probe + LLM Binding" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="consumers-group" vertex="1">
+                    <mxGeometry x="25" y="295" width="260" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="reg-group" value="2. genai-registry (:4006) — Control Plane Directory" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" parent="1" vertex="1">
+                    <mxGeometry x="470" y="80" width="490" height="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="reg-crud" value="Registry CRUD &amp; Discovery API (registryService.js)&#10;• GET /v1/registry/agents (?enabledOnly, ?cmRoutableOnly)&#10;• GET / POST / PUT / DELETE /v1/registry/agents/:agentId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="reg-group" vertex="1">
+                    <mxGeometry x="25" y="48" width="440" height="82" as="geometry"/>
+                </mxCell>
+                <mxCell id="reg-resolve" value="Intent &amp; Capability Resolver (POST /v1/registry/resolve)&#10;1. Explicit requestedAgent  →  2. Capability match (A2A)&#10;3. Intent keyword priority   →  4. Fallback (general-agent)&#10;Emits OTel span: registry.resolve" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="reg-group" vertex="1">
+                    <mxGeometry x="25" y="160" width="440" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="reg-gov" value="Governance &amp; Health Probing&#10;• Per-Agent defaultModel, fallbackModel &amp; guardrailTemplate&#10;• Deduplicated /health probing (?checkHealth=true)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="reg-group" vertex="1">
+                    <mxGeometry x="25" y="290" width="440" height="85" as="geometry"/>
+                </mxCell>
+                <mxCell id="agents-group" value="3. Registered Layer-3 Agents (9 Seeded + Custom)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eef2ff;strokeColor=#4f46e5;fontStyle=1;fontSize=13;startSize=28;fontColor=#312e81;" parent="1" vertex="1">
+                    <mxGeometry x="1070" y="80" width="310" height="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="ag-conv" value="Conversational Agents&#10;• tenant-agent (:4005): support/coding/general&#10;• polish-agent (:4010)&#10;• calculator-agent (:4011 → mcp :4020)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4f46e5;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="agents-group" vertex="1">
+                    <mxGeometry x="20" y="55" width="270" height="105" as="geometry"/>
+                </mxCell>
+                <mxCell id="ag-a2a" value="A2A Stock Multi-Agent&#10;• stock-advisor-agent (:4012) [Orchestrator]&#10;• stock-technical-agent (:4013) [Sub-Agent]&#10;• stock-fundamental-agent (:4014) [Sub-Agent]&#10;• stock-scoring-agent (:4015) [Sub-Agent]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0e7ff;strokeColor=#4f46e5;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="agents-group" vertex="1">
+                    <mxGeometry x="20" y="185" width="270" height="115" as="geometry"/>
+                </mxCell>
+                <mxCell id="ag-custom" value="+ Any Custom / New Agent&#10;(Live registered via Console UI or API)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4f46e5;dashed=1;fontSize=11;fontColor=#0f172a;" parent="agents-group" vertex="1">
+                    <mxGeometry x="20" y="325" width="270" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="db-group" value="4. Persistence &amp; Telemetry (SQLite platform.db)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="570" width="1340" height="140" as="geometry"/>
+                </mxCell>
+                <mxCell id="db-table" value="agent_registry Table (localDb.js)&#10;agent_id, endpoint_url, handle_path, agent_type, default_model, fallback_model, guardrail_template, intent_keywords_json, capabilities_json, cm_routable, enabled" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" parent="db-group" vertex="1">
+                    <mxGeometry x="30" y="45" width="840" height="72" as="geometry"/>
+                </mxCell>
+                <mxCell id="db-spans" value="spans Table (OTel)&#10;Records registry.resolve spans&#10;+ downstream traceId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" parent="db-group" vertex="1">
+                    <mxGeometry x="910" y="45" width="400" height="72" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-con-reg" value="HTTP&#10;Discovery" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="consumers-group" target="reg-group" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-reg-agents" value="Probe&#10;/health" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=1.5;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="reg-group" target="agents-group" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e-reg-db" value="Read / Write Metadata" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.6;entryY=0;entryDx=0;entryDy=0;" parent="1" source="reg-group" target="db-table" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

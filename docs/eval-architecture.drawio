@@ -1,92 +1,108 @@
-<mxfile host="65bd71144e">
-    <diagram id="eval-arch" name="Offline &amp; Online Eval Architecture">
-        <mxGraphModel dx="906" dy="1081" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1360" pageHeight="819" background="#ffffff" math="0" shadow="0">
-            <root>
-                <mxCell id="0"/>
-                <mxCell id="1" parent="0"/>
-                <mxCell id="title" value="Mini GenAI — Evaluation Architecture (Offline Eval &amp; Online Eval)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="20" width="720" height="36" as="geometry"/>
-                </mxCell>
-                <mxCell id="offline-group" value="1. Offline Eval (Pre-Release / CI Regression Gate)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="80" width="1240" height="190" as="geometry"/>
-                </mxCell>
-                <mxCell id="golden-ds" value="Golden Dataset&#10;(chatbot-golden.json)&#10;• Normal Prompts&#10;• PII Redaction Cases&#10;• Guardrail Block Cases" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="offline-group" vertex="1">
-                    <mxGeometry x="30" y="50" width="210" height="110" as="geometry"/>
-                </mxCell>
-                <mxCell id="eval-off" value="genai-eval (:4003)&#10;POST /v1/eval/offline&#10;Loops through test cases&#10;&amp; runs assertions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="offline-group" vertex="1">
-                    <mxGeometry x="340" y="55" width="220" height="100" as="geometry"/>
-                </mxCell>
-                <mxCell id="gw-off" value="genai-gateway (:4000)&#10;Runs full pipeline:&#10;Guardrails + LLM Proxy" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontSize=11;fontColor=#0f172a;" parent="offline-group" vertex="1">
-                    <mxGeometry x="680" y="55" width="210" height="100" as="geometry"/>
-                </mxCell>
-                <mxCell id="off-report" value="Offline Eval Report&#10;• passRate &amp; passedCases&#10;• Per-case assertions&#10;• traceId per test case" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="offline-group" vertex="1">
-                    <mxGeometry x="990" y="50" width="220" height="110" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-ds-off" value="Load Cases" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="offline-group" source="golden-ds" target="eval-off" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-off-gw" value="Execute Cases" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="offline-group" source="eval-off" target="gw-off" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-gw-rep" value="Score &amp; Summarize" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="offline-group" source="gw-off" target="off-report" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="online-group" value="2. Online Eval (Production Live Traffic — Zero-Latency Async Sidecar)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="310" width="1240" height="240" as="geometry"/>
-                </mxCell>
-                <mxCell id="live-app" value="Chatbot / Agent (app/)&#10;Sends live user chat" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="online-group" vertex="1">
-                    <mxGeometry x="30" y="55" width="210" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="gw-live" value="genai-gateway (:4000)&#10;1. Guardrails + LLM Proxy&#10;2. Returns response immediately&#10;   to app (0ms eval overhead)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="online-group" vertex="1">
-                    <mxGeometry x="340" y="45" width="240" height="95" as="geometry"/>
-                </mxCell>
-                <mxCell id="eval-on" value="genai-eval (:4003)&#10;POST /v1/eval/online&#10;• non_empty check&#10;• no_pii_leakage check&#10;• latency_within_sla check" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="online-group" vertex="1">
-                    <mxGeometry x="680" y="105" width="230" height="105" as="geometry"/>
-                </mxCell>
-                <mxCell id="eval-store" value="Eval Runs Store &amp; API&#10;GET /v1/eval/runs&#10;Links scores to targetTraceId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" parent="online-group" vertex="1">
-                    <mxGeometry x="990" y="115" width="220" height="85" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-app-gw" value="POST /v1/chat/completions" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="online-group" source="live-app" target="gw-live" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-gw-eval" value="Async Fire &amp; Forget&#10;(with traceId)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="online-group" source="gw-live" target="eval-on" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="630" y="116"/>
-                            <mxPoint x="630" y="158"/>
-                        </Array>
-                    </mxGeometry>
-                </mxCell>
-                <mxCell id="e-on-store" value="Record Score" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="online-group" source="eval-on" target="eval-store" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="obs-group" value="3. Telemetry &amp; Trace Correlation (OpenTelemetry → HoneyHive)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f5f3ff;strokeColor=#7c3aed;fontStyle=1;fontSize=13;startSize=28;fontColor=#4c1d95;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="600" width="1240" height="140" as="geometry"/>
-                </mxCell>
-                <mxCell id="otel-spans" value="OTel Spans (genai-eval): eval.offline | eval.online&#10;Attributes: eval.mode, eval.overall_score, eval.passed, eval.pass_rate, eval.target_trace_id" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
-                    <mxGeometry x="30" y="45" width="530" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="otel-col" value="OTel Collector (:4318)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
-                    <mxGeometry x="680" y="48" width="200" height="70" as="geometry"/>
-                </mxCell>
-                <mxCell id="hh" value="HoneyHive&#10;Eval Scores + Traces" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
-                    <mxGeometry x="990" y="48" width="220" height="70" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-spans-col" value="OTLP/HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f5f3ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="obs-group" source="otel-spans" target="otel-col" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-col-hh" value="OTLP/HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f5f3ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="obs-group" source="otel-col" target="hh" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-eval-otel" value="Emit eval.online / eval.offline Spans" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="eval-on" target="otel-spans" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="835" y="575"/>
-                            <mxPoint x="335" y="575"/>
-                        </Array>
-                    </mxGeometry>
-                </mxCell>
-            </root>
-        </mxGraphModel>
-    </diagram>
+<mxfile host="app.diagrams.net" modified="2026-12-20T11:36:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="eval-arch" name="Offline &amp; Online Eval Architecture (with LLM-as-a-Judge)">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="860" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Mini GenAI — Evaluation Architecture (Offline, Online &amp; Configurable LLM-as-a-Judge)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="840" height="36" as="geometry" />
+        </mxCell>
+
+        <!-- Track 1: Offline Eval -->
+        <mxCell id="offline-group" value="1. Offline Eval (Pre-Release / CI Regression Gate)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="1340" height="190" as="geometry" />
+        </mxCell>
+
+        <mxCell id="golden-ds" value="Golden Dataset&#xa;(chatbot-golden.json)&#xa;• Editable in Eval Studio&#xa;• mustContain / expectBlocked&#xa;• judgeCriteria (optional)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
+          <mxGeometry x="25" y="45" width="220" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="eval-off" value="genai-eval (:4003)&#xa;POST /v1/eval/offline&#xa;1. Guardrails + Gateway&#xa;2. Deterministic Assertions&#xa;3. Optional LLM-as-a-Judge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
+          <mxGeometry x="355" y="45" width="240" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="judge-off" value="Configurable Judge LLM&#xa;(EVAL_LLM_JUDGE_MODEL)&#xa;ollama/gemma3:4b or gpt-4o&#xa;Scores 0.0–1.0 + Reason" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
+          <mxGeometry x="715" y="50" width="240" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="off-report" value="Offline Eval Report&#xa;• passRate &amp; passedCases&#xa;• Per-case + Judge assertions&#xa;• Stored in Local SQLite" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
+          <mxGeometry x="1080" y="50" width="230" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-ds-off" value="Load" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="offline-group" source="golden-ds" target="eval-off">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-off-judge" value="If Enabled" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="offline-group" source="eval-off" target="judge-off">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-judge-rep" value="Summarize" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="offline-group" source="judge-off" target="off-report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Track 2: Online Eval -->
+        <mxCell id="online-group" value="2. Online Eval (Production Live Traffic — Zero-Latency Async Sidecar)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" vertex="1" parent="1">
+          <mxGeometry x="40" y="305" width="1340" height="220" as="geometry" />
+        </mxCell>
+
+        <mxCell id="live-app" value="Agents / Callers&#xa;(Primary + Sub-Agents)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="online-group">
+          <mxGeometry x="25" y="55" width="190" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="gw-live" value="genai-gateway (:4000)&#xa;1. Routes to LLM Proxy (:4002)&#xa;2. Returns response immediately&#xa;   (0ms eval overhead)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="online-group">
+          <mxGeometry x="355" y="45" width="240" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="eval-on" value="genai-eval (:4003)&#xa;POST /v1/eval/online&#xa;• non_empty, no_pii, latency_sla&#xa;• Optional LLM-as-a-Judge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="online-group">
+          <mxGeometry x="715" y="95" width="240" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="eval-store" value="Eval Studio (:4000/)&#xa;GET /v1/eval/runs&#xa;PUT /v1/eval/config (Toggle Judge)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" vertex="1" parent="online-group">
+          <mxGeometry x="1080" y="97" width="230" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-app-gw" value="/v1/chat/completions" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="online-group" source="live-app" target="gw-live">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-gw-eval" value="Async&#xa;Fire &amp; Forget" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=10;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="online-group" source="gw-live" target="eval-on">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="655" y="116" />
+              <mxPoint x="655" y="142" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-on-store" value="Persist" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="online-group" source="eval-on" target="eval-store">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Observability & Storage -->
+        <mxCell id="obs-group" value="3. Persistence &amp; Observability (Local SQLite + OTel / HoneyHive)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f5f3ff;strokeColor=#7c3aed;fontStyle=1;fontSize=13;startSize=28;fontColor=#4c1d95;" vertex="1" parent="1">
+          <mxGeometry x="40" y="605" width="1340" height="145" as="geometry" />
+        </mxCell>
+
+        <mxCell id="sqlite-eval" value="Local SQLite (platform.db)&#xa;eval_runs &amp; spans tables&#xa;Zero-config local storage" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="obs-group">
+          <mxGeometry x="25" y="45" width="280" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otel-spans" value="OTel Spans: eval.offline | eval.online&#xa;eval.overall_score, eval.passed, eval.target_trace_id" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#3b0764;" vertex="1" parent="obs-group">
+          <mxGeometry x="640" y="45" width="390" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="hh" value="OTel Collector → HoneyHive&#xa;(Optional when HONEYHIVE_API_KEY set)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#ca8a04;dashed=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="obs-group">
+          <mxGeometry x="1080" y="45" width="230" height="75" as="geometry" />
+        </mxCell>
+
+        <!-- Straight vertical connector in clear 80px gap y=525..605 -->
+        <mxCell id="e-eval-db" value="Write eval_runs + OTel Spans" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="eval-on" target="otel-spans">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>

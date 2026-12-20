@@ -9,7 +9,11 @@ const PORT = config.services.cmPort;
 const AGENT_URL = config.services.agentUrl;
 const POLISH_AGENT_URL = config.services.polishAgentUrl;
 const CALCULATOR_AGENT_URL = config.services.calculatorAgentUrl;
+const STOCK_ADVISOR_URL = config.services.stockAdvisorUrl;
+const STOCK_TECH_URL = config.services.stockTechUrl;
+const STOCK_FUND_URL = config.services.stockFundUrl;
 const GUARDRAILS_URL = config.services.guardrailsUrl;
+const REGISTRY_URL = config.services.registryUrl;
 const tracer = trace.getTracer(SERVICE_NAME);
 
 // Shared multi-channel session store: sessionId -> { sessionId, channels: Set, history: [], updatedAt }
@@ -41,6 +45,7 @@ const AGENT_PROFILES = {
 
 const POLISH_KEYWORDS = ['polish', 'rewrite', 'article', '润色', '改写', '文章'];
 const CALC_KEYWORDS = ['calculate', 'calc', 'math', '计算', '算一下'];
+const STOCK_KEYWORDS = ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla', '股票', '走势', '基本面', '技术分析'];
 
 function extractMathExpression(text) {
   const cleaned = String(text || '')
@@ -55,11 +60,25 @@ function extractMathExpression(text) {
 }
 
 function detectSpecialIntent(messageText, session, requestedAgent) {
-  if (requestedAgent === 'polish-agent' || requestedAgent === 'calculator-agent') {
+  if (
+    requestedAgent === 'polish-agent' ||
+    requestedAgent === 'calculator-agent' ||
+    requestedAgent === 'stock-advisor-agent' ||
+    requestedAgent === 'stock-technical-agent' ||
+    requestedAgent === 'stock-fundamental-agent'
+  ) {
     return requestedAgent;
   }
   const lower = String(messageText || '').toLowerCase();
 
+  const wantsTech = lower.includes('technical') || lower.includes('技术分析') || lower.includes('技术面');
+  const wantsFund = lower.includes('fundamental') || lower.includes('基本面') || lower.includes('财报');
+  if (wantsTech && !wantsFund) return 'stock-technical-agent';
+  if (wantsFund && !wantsTech) return 'stock-fundamental-agent';
+
+  if (STOCK_KEYWORDS.some((kw) => lower.includes(kw))) {
+    return 'stock-advisor-agent';
+  }
   if (CALC_KEYWORDS.some((kw) => lower.includes(kw)) || extractMathExpression(messageText)) {
     return 'calculator-agent';
   }
@@ -89,10 +108,58 @@ function getOrCreateSession(sessionId) {
       sessionId,
       channels: new Set(),
       history: [],
+      status: 'open',
       updatedAt: new Date().toISOString(),
     });
   }
   return sessions.get(sessionId);
+}
+
+const UNABLE_TO_ANSWER_PATTERNS = [
+  /i (?:cannot|can't|am unable to) answer/i,
+  /don't have enough information/i,
+  /无法回答|暂时无法处理|超出我的能力范围/,
+];
+
+function buildHandoffResponse({ session, sessionId, channel, reason, detail, attemptedAgent, traceId, span }) {
+  span.setAttribute('cm.handoff', true);
+  span.setAttribute('cm.handoff_reason', reason);
+  if (attemptedAgent) span.setAttribute('cm.attempted_agent', attemptedAgent);
+
+  const reasonTextMap = {
+    user_requested_handoff: '您已请求转接人工客服',
+    no_agent_found: '未找到可处理该问题的 AI Agent',
+    requested_agent_unavailable: `指定 Agent (${attemptedAgent || 'unknown'}) 未注册或已下线`,
+    agent_unavailable: `下游 Agent (${attemptedAgent || 'unknown'}) 暂不可用`,
+    agent_unable_to_answer: `Agent (${attemptedAgent || 'unknown'}) 无法回答该问题`,
+  };
+  const humanMsg = `🎧 [Human Handoff] ${reasonTextMap[reason] || reason}${detail ? `（${detail}）` : ''}。已为您保留当前对话上下文，正在转接人工坐席队列（live-agent-queue）...`;
+
+  session.activeAgent = null;
+  session.status = 'handed_off';
+  session.history.push({ role: 'assistant', content: humanMsg, agent: 'human-handoff' });
+  session.updatedAt = new Date().toISOString();
+
+  return {
+    sessionId,
+    channel,
+    channelsUsed: Array.from(session.channels),
+    routedAgent: 'human-handoff',
+    attemptedAgent: attemptedAgent || null,
+    handoff: true,
+    handoffReason: reason,
+    queue: 'live-agent-queue',
+    historyLength: session.history.length,
+    model: 'human-handoff',
+    reply: humanMsg,
+    platform_meta: {
+      traceId,
+      cmTraceId: traceId,
+      handoff: true,
+      handoffReason: reason,
+      queue: 'live-agent-queue',
+    },
+  };
 }
 
 const app = express();
@@ -109,9 +176,30 @@ app.get('/health', (_req, res) => {
   });
 });
 
-app.get('/v1/conversations/agents', (_req, res) => {
-  res.json({
+app.get('/v1/conversations/agents', async (_req, res) => {
+  try {
+    const regRes = await fetch(`${REGISTRY_URL}/v1/registry/agents?enabledOnly=true&cmRoutableOnly=true`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (regRes.ok) {
+      const regData = await regRes.json();
+      return res.json({
+        object: 'list',
+        source: 'genai-registry',
+        data: (regData.agents || []).map((a) => ({
+          id: a.agentId,
+          name: a.name,
+          description: a.description,
+          template: a.guardrailTemplate,
+          defaultModel: a.defaultModel,
+          agentType: a.agentType,
+        })),
+      });
+    }
+  } catch {}
+  return res.json({
     object: 'list',
+    source: 'fallback',
     data: Object.values(AGENT_PROFILES).map(({ id, description, template }) => ({
       id,
       description,
@@ -167,6 +255,7 @@ app.post('/v1/conversations/turns', async (req, res) => {
 
       span.setAttribute('cm.session_id', sessionId);
       span.setAttribute('cm.channel', channel);
+      span.setAttribute('cm.user_prompt', message);
 
       // 1. General rule check on CM (via centralised genai-guardrails)
       const generalCheckRes = await fetch(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
@@ -196,11 +285,233 @@ app.post('/v1/conversations/turns', async (req, res) => {
       const sanitizedUserText = generalCheck.sanitizedMessages?.[0]?.content || message;
       span.setAttribute('cm.user_prompt', sanitizedUserText);
 
-      // 2. Update shared multi-channel session & check special intents (calculator-mcp / polish-agent)
+      // 2. Resolve target agent via Agent Registry (falls back to local heuristics if Registry is unavailable)
       const session = getOrCreateSession(sessionId);
       session.channels.add(channel);
       session.history.push({ role: 'user', content: sanitizedUserText, channel });
       session.updatedAt = new Date().toISOString();
+
+      let resolvedAgent = null;
+      let registryMatchType = null;
+      let registryHandoffReason = null;
+      const effectiveRequested = requestedAgent || session.activeAgent || (extractMathExpression(sanitizedUserText) ? 'calculator-agent' : undefined);
+      try {
+        const regRes = await fetch(`${REGISTRY_URL}/v1/registry/resolve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: sanitizedUserText,
+            requestedAgent: effectiveRequested,
+          }),
+          signal: AbortSignal.timeout(1500),
+        });
+        if (regRes.ok) {
+          const regData = await regRes.json();
+          resolvedAgent = regData.agent || null;
+          registryMatchType = regData.matchType || null;
+          registryHandoffReason = regData.handoffReason || null;
+        }
+      } catch {}
+
+      if (registryMatchType === 'handoff') {
+        return res.json(
+          buildHandoffResponse({
+            session,
+            sessionId,
+            channel,
+            reason: registryHandoffReason || 'no_agent_found',
+            attemptedAgent: effectiveRequested,
+            traceId,
+            span,
+          })
+        );
+      }
+
+      if (resolvedAgent) {
+        const routedId = resolvedAgent.agentId;
+        const effectiveModel = resolvedAgent.defaultModel || model;
+        span.setAttribute('cm.routed_agent', routedId);
+        span.setAttribute('cm.registry_resolved', true);
+
+        const isTenantHosted = String(resolvedAgent.handlePath || '').startsWith('/v1/agents/');
+        if (!isTenantHosted) {
+          let agentRes;
+          let agentData;
+          try {
+            agentRes = await fetch(resolvedAgent.invokeUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                messages: session.history.map(({ role, content }) => ({ role, content })),
+                model: effectiveModel,
+                fallbackModel: resolvedAgent.fallbackModel || undefined,
+                sessionId,
+              }),
+            });
+            agentData = await agentRes.json();
+          } catch (err) {
+            return res.json(
+              buildHandoffResponse({
+                session,
+                sessionId,
+                channel,
+                reason: 'agent_unavailable',
+                detail: err.message,
+                attemptedAgent: routedId,
+                traceId,
+                span,
+              })
+            );
+          }
+          if (!agentRes.ok) {
+            if (agentRes.status === 403 || agentData?.error?.type === 'guardrail_violation') {
+              session.history.pop();
+              return res.status(agentRes.status).json({ ...agentData, routedAgent: routedId, traceId });
+            }
+            return res.json(
+              buildHandoffResponse({
+                session,
+                sessionId,
+                channel,
+                reason: 'agent_unavailable',
+                detail: agentData?.error?.message || `HTTP ${agentRes.status}`,
+                attemptedAgent: routedId,
+                traceId,
+                span,
+              })
+            );
+          }
+          if (agentData.handoff || UNABLE_TO_ANSWER_PATTERNS.some((re) => re.test(String(agentData.reply || '')))) {
+            return res.json(
+              buildHandoffResponse({
+                session,
+                sessionId,
+                channel,
+                reason: 'agent_unable_to_answer',
+                attemptedAgent: routedId,
+                traceId,
+                span,
+              })
+            );
+          }
+
+          session.activeAgent = agentData.needsStyleSelection ? routedId : null;
+          session.history.push({ role: 'assistant', content: agentData.reply, agent: routedId });
+          return res.json({
+            sessionId,
+            channel,
+            channelsUsed: Array.from(session.channels),
+            routedAgent: routedId,
+            historyLength: session.history.length,
+            model: agentData.model || effectiveModel,
+            reply: agentData.reply,
+            usage: agentData.usage,
+            platform_meta: {
+              ...agentData.platform_meta,
+              traceId: agentData.platform_meta?.traceId || traceId,
+              cmTraceId: traceId,
+              ...(agentData.mcpToolResult !== undefined ? { mcpToolResult: agentData.mcpToolResult } : {}),
+            },
+          });
+        }
+
+        // Tenant-hosted agent (:4005)
+        const profile = AGENT_PROFILES[routedId] || {
+          id: routedId,
+          systemPrompt: `You are ${resolvedAgent.name || routedId}. ${resolvedAgent.description || ''}`,
+          template: resolvedAgent.guardrailTemplate || 'default',
+        };
+        const messagesForGateway = [
+          { role: 'system', content: profile.systemPrompt },
+          ...session.history.map(({ role, content }) => ({ role, content })),
+        ];
+        const effectiveGuardrails = {
+          template: appGuardrails.template || resolvedAgent.guardrailTemplate || profile.template,
+          customRules: Array.isArray(appGuardrails.customRules) ? appGuardrails.customRules : [],
+        };
+        let agentRes;
+        let gwData;
+        try {
+          agentRes = await fetch(resolvedAgent.invokeUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-business-unit': req.header('x-business-unit') || 'retail-banking',
+              'x-client-id': req.header('x-client-id') || `cm-${channel}`,
+              'x-workspace-id': req.header('x-workspace-id') || `ws-${routedId}`,
+            },
+            body: JSON.stringify({
+              model: effectiveModel,
+              fallbackModel: resolvedAgent.fallbackModel || undefined,
+              messages: messagesForGateway,
+              sessionId,
+              guardrails: effectiveGuardrails,
+            }),
+          });
+          gwData = await agentRes.json();
+        } catch (err) {
+          return res.json(
+            buildHandoffResponse({
+              session,
+              sessionId,
+              channel,
+              reason: 'agent_unavailable',
+              detail: err.message,
+              attemptedAgent: routedId,
+              traceId,
+              span,
+            })
+          );
+        }
+        if (!agentRes.ok) {
+          if (agentRes.status === 403 || gwData?.error?.type === 'guardrail_violation') {
+            session.history.pop();
+            return res.status(agentRes.status).json({ ...gwData, routedAgent: routedId, traceId });
+          }
+          return res.json(
+            buildHandoffResponse({
+              session,
+              sessionId,
+              channel,
+              reason: 'agent_unavailable',
+              detail: gwData?.error?.message || `HTTP ${agentRes.status}`,
+              attemptedAgent: routedId,
+              traceId,
+              span,
+            })
+          );
+        }
+        const reply = gwData.choices?.[0]?.message?.content || '';
+        if (UNABLE_TO_ANSWER_PATTERNS.some((re) => re.test(reply))) {
+          return res.json(
+            buildHandoffResponse({
+              session,
+              sessionId,
+              channel,
+              reason: 'agent_unable_to_answer',
+              attemptedAgent: routedId,
+              traceId,
+              span,
+            })
+          );
+        }
+        session.history.push({ role: 'assistant', content: reply, agent: routedId });
+        session.updatedAt = new Date().toISOString();
+        return res.json({
+          sessionId,
+          channel,
+          channelsUsed: Array.from(session.channels),
+          routedAgent: routedId,
+          historyLength: session.history.length,
+          model: gwData.model || effectiveModel,
+          reply,
+          usage: gwData.usage,
+          platform_meta: {
+            ...gwData.platform_meta,
+            cmTraceId: traceId,
+          },
+        });
+      }
 
       const specialIntent = detectSpecialIntent(sanitizedUserText, session, requestedAgent);
 
@@ -279,7 +590,55 @@ app.post('/v1/conversations/turns', async (req, res) => {
         });
       }
 
-      // 2c. Standard Tenant Agent Runtime routing
+      // 2c. Route to Stock Agents (Primary or Direct Sub-Agent)
+      if (
+        specialIntent === 'stock-advisor-agent' ||
+        specialIntent === 'stock-technical-agent' ||
+        specialIntent === 'stock-fundamental-agent'
+      ) {
+        const targetUrl =
+          specialIntent === 'stock-technical-agent'
+            ? STOCK_TECH_URL
+            : specialIntent === 'stock-fundamental-agent'
+              ? STOCK_FUND_URL
+              : STOCK_ADVISOR_URL;
+
+        span.setAttribute('cm.routed_agent', specialIntent);
+        const stockRes = await fetch(`${targetUrl}/handle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: session.history.map(({ role, content }) => ({ role, content })),
+            model,
+            sessionId,
+          }),
+        });
+        const stockData = await stockRes.json();
+        if (!stockRes.ok) {
+          session.history.pop();
+          return res.status(stockRes.status).json({ ...stockData, routedAgent: specialIntent, traceId });
+        }
+
+        session.activeAgent = null;
+        session.history.push({ role: 'assistant', content: stockData.reply, agent: specialIntent });
+        return res.json({
+          sessionId,
+          channel,
+          channelsUsed: Array.from(session.channels),
+          routedAgent: specialIntent,
+          historyLength: session.history.length,
+          model: stockData.model,
+          reply: stockData.reply,
+          usage: stockData.usage,
+          platform_meta: {
+            ...stockData.platform_meta,
+            traceId: stockData.platform_meta?.traceId || traceId,
+            cmTraceId: traceId,
+          },
+        });
+      }
+
+      // 2d. Standard Tenant Agent Runtime routing
       const agentProfile = routeToAgent(sanitizedUserText, requestedAgent);
       span.setAttribute('cm.routed_agent', agentProfile.id);
 

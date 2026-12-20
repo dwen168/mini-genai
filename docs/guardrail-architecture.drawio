@@ -1,104 +1,108 @@
-<mxfile host="65bd71144e">
-    <diagram id="guardrail-arch" name="Guardrails Architecture (Mode A)">
-        <mxGraphModel dx="906" dy="1081" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1360" pageHeight="819" background="#ffffff" math="0" shadow="0">
-            <root>
-                <mxCell id="0"/>
-                <mxCell id="1" parent="0"/>
-                <mxCell id="title" value="Mini GenAI — Guardrails Architecture (Mode A: SDK + Centralised Policy Engine)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="20" width="760" height="36" as="geometry"/>
-                </mxCell>
-                <mxCell id="app-group" value="Application &amp; SDK Layer (app/ + sdk/)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="80" width="270" height="380" as="geometry"/>
-                </mxCell>
-                <mxCell id="app-rules" value="app/guardrails.rules.json&#10;• template: &quot;customer-support&quot;&#10;• customRules:&#10;  - chatbot_block_competitors&#10;  - chatbot_redact_internal_ticket" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="app-group" vertex="1">
-                    <mxGeometry x="20" y="45" width="230" height="95" as="geometry"/>
-                </mxCell>
-                <mxCell id="app-server" value="Node.js Chatbot (app/)&#10;Web UI (Port 3000) / CLI&#10;Loads rules &amp; calls SDK" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=12;fontColor=#0f172a;" parent="app-group" vertex="1">
-                    <mxGeometry x="20" y="170" width="230" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="sdk-box" value="@mini-genai/sdk (sdk/)&#10;• client.chat.completions()&#10;• client.guardrails.evaluate()&#10;• client.guardrails.listTemplates()" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="app-group" vertex="1">
-                    <mxGeometry x="20" y="275" width="230" height="85" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-rules-app" value="loadGuardrailRulesFile()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="app-group" source="app-rules" target="app-server" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-app-sdk" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="app-group" source="app-server" target="sdk-box" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="platform-group" value="Centralised GenAI Platform — Guardrails Enforcement (genai-platform/ — Port 4000)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" parent="1" vertex="1">
-                    <mxGeometry x="410" y="80" width="890" height="440" as="geometry"/>
-                </mxCell>
-                <mxCell id="templates-group" value="Platform Rule Templates (templates/)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#ffffff;strokeColor=#64748b;fontStyle=1;fontSize=12;startSize=24;fontColor=#1e293b;" parent="platform-group" vertex="1">
-                    <mxGeometry x="25" y="45" width="240" height="270" as="geometry"/>
-                </mxCell>
-                <mxCell id="tpl-baseline" value="baseline.json (Mandatory)&#10;• Prompt Injection Block&#10;• High-Risk Keywords Block&#10;• SSN &amp; Credit Card Redact&#10;• Max Prompt Length" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;align=left;spacingLeft=8;fontSize=11;fontColor=#0f172a;" parent="templates-group" vertex="1">
-                    <mxGeometry x="15" y="35" width="210" height="90" as="geometry"/>
-                </mxCell>
-                <mxCell id="tpl-default" value="default.json&#10;• Email Redaction" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;align=left;spacingLeft=8;fontSize=11;fontColor=#0f172a;" parent="templates-group" vertex="1">
-                    <mxGeometry x="15" y="138" width="210" height="48" as="geometry"/>
-                </mxCell>
-                <mxCell id="tpl-support" value="customer-support.json&#10;• Email + Phone Redaction&#10;• Strict maxPromptChars (2000)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=8;fontSize=11;fontColor=#0f172a;" parent="templates-group" vertex="1">
-                    <mxGeometry x="15" y="198" width="210" height="58" as="geometry"/>
-                </mxCell>
-                <mxCell id="policy-loader" value="Policy Loader&#10;(policyLoader.js)&#10;&#10;Merges in order:&#10;1. baseline (mandatory)&#10;2. template:&lt;name&gt;&#10;3. app customRules" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="platform-group" vertex="1">
-                    <mxGeometry x="330" y="95" width="200" height="135" as="geometry"/>
-                </mxCell>
-                <mxCell id="input-engine" value="Input Guardrail Engine&#10;(runInputGuardrails)&#10;• allow → forward&#10;• redact → mask PII &amp; forward&#10;• block → HTTP 403 (stop)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="platform-group" vertex="1">
-                    <mxGeometry x="615" y="45" width="245" height="110" as="geometry"/>
-                </mxCell>
-                <mxCell id="llm-proxy" value="LLM Proxy Router&#10;(Ollama / OpenAI / Google / Mock)&#10;Only called if allowed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="platform-group" vertex="1">
-                    <mxGeometry x="615" y="185" width="245" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="output-engine" value="Output Guardrail Engine&#10;(runOutputGuardrails)&#10;• Redact leaked PII / tokens&#10;• Block policy violations (403)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" parent="platform-group" vertex="1">
-                    <mxGeometry x="615" y="288" width="245" height="85" as="geometry"/>
-                </mxCell>
-                <mxCell id="otel-bar" value="OpenTelemetry Guardrail Spans: guardrails.input | guardrails.output&#10;Attributes: guardrail.template, guardrail.app_rules_count, guardrail.decision, guardrail.findings_count" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#3b0764;" parent="platform-group" vertex="1">
-                    <mxGeometry x="25" y="348" width="560" height="70" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-tpl-loader" value="Load" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.45;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="platform-group" source="templates-group" target="policy-loader" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-loader-input" value="Effective&#10;Policy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="platform-group" source="policy-loader" target="input-engine" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="572" y="162"/>
-                            <mxPoint x="572" y="100"/>
-                        </Array>
-                    </mxGeometry>
-                </mxCell>
-                <mxCell id="e-input-proxy" value="Allow / Redact" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="platform-group" source="input-engine" target="llm-proxy" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-proxy-output" value="Response" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="platform-group" source="llm-proxy" target="output-engine" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="obs-group" value="Observability &amp; Audit Trail" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f5f3ff;strokeColor=#7c3aed;fontStyle=1;fontSize=13;startSize=28;fontColor=#4c1d95;" parent="1" vertex="1">
-                    <mxGeometry x="410" y="590" width="590" height="140" as="geometry"/>
-                </mxCell>
-                <mxCell id="otel-collector" value="OTel Collector&#10;OTLP HTTP :4318" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
-                    <mxGeometry x="25" y="45" width="210" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="honeyhive" value="HoneyHive&#10;Centralised Guardrail &amp; LLM Traces" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#ca8a04;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
-                    <mxGeometry x="345" y="45" width="220" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-col-hh" value="OTLP/HTTP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f5f3ff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="obs-group" source="otel-collector" target="honeyhive" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e-sdk-platform" value="POST /v1/chat/completions&#10;or /v1/guardrails/evaluate&#10;{ template, customRules }" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" parent="1" source="sdk-box" target="policy-loader" edge="1">
-                    <mxGeometry x="-0.45" relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="350" y="398"/>
-                            <mxPoint x="350" y="410"/>
-                            <mxPoint x="840" y="410"/>
-                            <mxPoint x="840" y="310"/>
-                        </Array>
-                        <mxPoint as="offset"/>
-                    </mxGeometry>
-                </mxCell>
-                <mxCell id="e-otel-col" value="OTLP/HTTP Traces" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="otel-bar" target="otel-collector" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-            </root>
-        </mxGraphModel>
-    </diagram>
+<mxfile host="app.diagrams.net" modified="2026-12-20T11:32:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="guardrail-arch" name="Guardrails Architecture (Caller-Invoked + L1/L2 Cascade)">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="840" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Mini GenAI — Guardrails Architecture (Caller-Invoked + L1/L2 Cascade)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="760" height="36" as="geometry" />
+        </mxCell>
+
+        <!-- Caller Layer -->
+        <mxCell id="app-group" value="Callers (app/, genai-cm, agents/, @mini-genai/sdk)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="270" height="400" as="geometry" />
+        </mxCell>
+
+        <mxCell id="app-rules" value="app/guardrails.rules.json&#xa;• template: &quot;customer-support&quot;&#xa;• L1: competitor keywords, TICKET-xxx&#xa;• L2: chatbot_semantic_competitor_block&#xa;  (type: &quot;llm_judge&quot;)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="app-group">
+          <mxGeometry x="20" y="45" width="230" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="callers-box" value="Callers: genai-cm (:4004)&#xa;agents/* (:4005/:4010/:4011/:4012+)&#xa;Non-Conv Callers via @mini-genai/sdk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="app-group">
+          <mxGeometry x="20" y="180" width="230" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="gw-note" value="genai-gateway (:4000)&#xa;Portkey-style: NO Content Inspection&#xa;(Only Rate Limit, Routing &amp; Fallback)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;dashed=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="app-group">
+          <mxGeometry x="20" y="295" width="230" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-rules-callers" value="loadGuardrailRulesFile()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d97706;strokeWidth=1.5;fontSize=10;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#eff6ff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="app-group" source="app-rules" target="callers-box">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Centralised Guardrails Service -->
+        <mxCell id="platform-group" value="genai-guardrails (:4001) — Policy Enforcement Service" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" vertex="1" parent="1">
+          <mxGeometry x="410" y="80" width="950" height="440" as="geometry" />
+        </mxCell>
+
+        <mxCell id="templates-group" value="Platform Templates (Editable in Console)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#ffffff;strokeColor=#64748b;fontStyle=1;fontSize=12;startSize=24;fontColor=#1e293b;" vertex="1" parent="platform-group">
+          <mxGeometry x="25" y="45" width="240" height="255" as="geometry" />
+        </mxCell>
+
+        <mxCell id="tpl-baseline" value="baseline.json (Mandatory)&#xa;• Prompt Injection Block&#xa;• High-Risk Keywords Block&#xa;• SSN &amp; Credit Card Redact" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;align=left;spacingLeft=8;fontSize=11;fontColor=#0f172a;" vertex="1" parent="templates-group">
+          <mxGeometry x="15" y="35" width="210" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="tpl-default" value="default.json (Email Redact)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#64748b;fontSize=11;fontColor=#0f172a;" vertex="1" parent="templates-group">
+          <mxGeometry x="15" y="128" width="210" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="tpl-support" value="customer-support.json&#xa;• Email + Phone Redaction" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" vertex="1" parent="templates-group">
+          <mxGeometry x="15" y="185" width="210" height="52" as="geometry" />
+        </mxCell>
+
+        <mxCell id="policy-loader" value="Policy Loader&#xa;(policyLoader.js)&#xa;&#xa;Merges:&#xa;1. baseline (mandatory)&#xa;2. template:&lt;name&gt;&#xa;3. app customRules" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="platform-group">
+          <mxGeometry x="320" y="95" width="185" height="140" as="geometry" />
+        </mxCell>
+
+        <mxCell id="l1-engine" value="L1: Deterministic Engine&#xa;(0ms, No LLM Cost)&#xa;• max_length, regex, keywords&#xa;• PII Redaction (mask before L2)&#xa;• Block → HTTP 403 immediately" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="platform-group">
+          <mxGeometry x="565" y="45" width="355" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="l2-judge" value="L2: Semantic Judge Cascade (type: &quot;llm_judge&quot;)&#xa;• Runs only if L1 passed&#xa;• Calls GUARDRAILS_LLM_MODEL (ollama/gemma3:4b or openai/gpt-4o)&#xa;• via llmProxy.js → catches semantic violations (e.g. Jimm comparison)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="platform-group">
+          <mxGeometry x="565" y="185" width="355" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="output-engine" value="Output Guardrail Engine (runOutputGuardrails)&#xa;• Redacts leaked PII / internal tokens before returning to user" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" vertex="1" parent="platform-group">
+          <mxGeometry x="565" y="325" width="355" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="otel-bar" value="OTel Guardrail Spans: guardrails.input | guardrails.llm_judge | guardrails.output&#xa;Saved to Local SQLite (platform.db) + Guardrails Studio (:4000/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#3b0764;" vertex="1" parent="platform-group">
+          <mxGeometry x="25" y="335" width="480" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- Internal Platform Connectors -->
+        <mxCell id="e-tpl-loader" value="Load" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.47;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="platform-group" source="templates-group" target="policy-loader">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-loader-l1" value="Policy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="platform-group" source="policy-loader" target="l1-engine">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="535" y="165" />
+              <mxPoint x="535" y="98" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-l1-l2" value="If L1 Passed" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f0fdf4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="platform-group" source="l1-engine" target="l2-judge">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Cross-Container Connector -->
+        <mxCell id="e-callers-gr" value="POST /v1/guardrails/evaluate&#xa;{ template, customRules }" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="callers-box" target="policy-loader">
+          <mxGeometry x="-0.4" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="355" y="300" />
+              <mxPoint x="355" y="395" />
+              <mxPoint x="822" y="395" />
+              <mxPoint x="822" y="315" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>

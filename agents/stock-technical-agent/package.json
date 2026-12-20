@@ -1,0 +1,12 @@
+{
+  "name": "stock-technical-agent",
+  "version": "0.1.0",
+  "description": "Sub-agent for 3-month stock technical analysis",
+  "type": "module",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "@mini-genai/sdk": "file:../../sdk",
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

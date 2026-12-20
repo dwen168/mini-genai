@@ -9,13 +9,18 @@ export const config = {
     evalPort: Number(process.env.EVAL_PORT || 4003),
     cmPort: Number(process.env.CM_PORT || 4004),
     agentPort: Number(process.env.AGENT_PORT || 4005),
+    registryPort: Number(process.env.REGISTRY_PORT || 4006),
     guardrailsUrl: process.env.GUARDRAILS_URL || 'http://localhost:4001',
     llmProxyUrl: process.env.LLM_PROXY_URL || 'http://localhost:4002',
     evalUrl: process.env.EVAL_URL || 'http://localhost:4003',
     cmUrl: process.env.CM_URL || 'http://localhost:4004',
     agentUrl: process.env.AGENT_URL || 'http://localhost:4005',
+    registryUrl: process.env.REGISTRY_URL || 'http://localhost:4006',
     polishAgentUrl: process.env.POLISH_AGENT_URL || 'http://localhost:4010',
     calculatorAgentUrl: process.env.CALCULATOR_AGENT_URL || 'http://localhost:4011',
+    stockAdvisorUrl: process.env.STOCK_ADVISOR_URL || 'http://localhost:4012',
+    stockTechUrl: process.env.STOCK_TECH_URL || 'http://localhost:4013',
+    stockFundUrl: process.env.STOCK_FUND_URL || 'http://localhost:4014',
     calculatorMcpUrl: process.env.CALCULATOR_MCP_URL || 'http://localhost:4020',
   },
   gateway: {
@@ -25,6 +30,8 @@ export const config = {
   eval: {
     onlineEnabled: process.env.ONLINE_EVAL_ENABLED !== 'false',
     latencySlaMs: Number(process.env.EVAL_LATENCY_SLA_MS || 3000),
+    llmJudgeEnabled: process.env.EVAL_LLM_JUDGE_ENABLED === 'true',
+    llmJudgeModel: process.env.EVAL_LLM_JUDGE_MODEL || 'ollama/gemma3:4b',
   },
   providers: {
     openai: {

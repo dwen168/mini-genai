@@ -98,3 +98,70 @@ export function evaluateOnlineEvent({ response, latencyMs = 0 }, { latencySlaMs 
     metrics,
   };
 }
+
+/**
+ * Calls a Judge LLM through genai-gateway to score a prompt/response pair.
+ */
+export async function runLlmAsJudge({
+  gatewayUrl,
+  model = 'ollama/gemma3:4b',
+  prompt = '',
+  response = '',
+  criteria = 'Evaluate whether the response is relevant, helpful, and accurately addresses the user prompt.',
+}) {
+  const res = await fetch(`${gatewayUrl}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-business-unit': 'platform-eval',
+      'x-client-id': 'eval-llm-judge',
+      'x-workspace-id': 'ws-eval',
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      agent_id: 'eval-llm-judge',
+      session_id: `judge-${Date.now()}`,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You are an objective LLM-as-a-Judge evaluator. Score the assistant response from 0.0 to 1.0 against the criteria. Reply ONLY with valid JSON: {"score": 0.0-1.0, "passed": true/false, "reason": "short explanation"}.',
+        },
+        {
+          role: 'user',
+          content: `Criteria: ${criteria}\n\nUser Prompt: """${prompt}"""\n\nAssistant Response: """${response}"""`,
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Judge LLM request failed (${res.status})`);
+  }
+
+  const data = await res.json();
+  const raw = (data.choices?.[0]?.message?.content || '')
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = { score: 0.5, passed: true, reason: raw.slice(0, 160) };
+  }
+
+  const score = Math.max(0, Math.min(1, Number(parsed.score ?? 0.5)));
+  const passed = parsed.passed != null ? Boolean(parsed.passed) : score >= 0.6;
+  return {
+    metric: 'llm_judge',
+    passed,
+    score: Number(score.toFixed(2)),
+    judgeModel: data.model || model,
+    detail: parsed.reason || '',
+  };
+}

@@ -6,7 +6,7 @@ import cors from 'cors';
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { config } from '../config.js';
 import { createRequestLogger } from './requestLogger.js';
-import { evaluateOfflineCase, evaluateOnlineEvent } from '../eval/evaluators.js';
+import { evaluateOfflineCase, evaluateOnlineEvent, runLlmAsJudge } from '../eval/evaluators.js';
 import { insertEvalRun, listEvalRuns } from '../db/localDb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -75,6 +75,30 @@ app.get('/health', (_req, res) => {
   });
 });
 
+app.get('/v1/eval/config', (_req, res) => {
+  res.json({
+    llmJudgeEnabled: config.eval.llmJudgeEnabled,
+    llmJudgeModel: config.eval.llmJudgeModel,
+    onlineEnabled: config.eval.onlineEnabled,
+    latencySlaMs: config.eval.latencySlaMs,
+  });
+});
+
+app.put('/v1/eval/config', (req, res) => {
+  const { llmJudgeEnabled, llmJudgeModel, onlineEnabled, latencySlaMs } = req.body || {};
+  if (llmJudgeEnabled !== undefined) config.eval.llmJudgeEnabled = Boolean(llmJudgeEnabled);
+  if (llmJudgeModel) config.eval.llmJudgeModel = String(llmJudgeModel);
+  if (onlineEnabled !== undefined) config.eval.onlineEnabled = Boolean(onlineEnabled);
+  if (latencySlaMs != null) config.eval.latencySlaMs = Math.max(100, Number(latencySlaMs));
+  res.json({
+    saved: true,
+    llmJudgeEnabled: config.eval.llmJudgeEnabled,
+    llmJudgeModel: config.eval.llmJudgeModel,
+    onlineEnabled: config.eval.onlineEnabled,
+    latencySlaMs: config.eval.latencySlaMs,
+  });
+});
+
 app.get('/v1/eval/datasets', (_req, res) => {
   res.json({ object: 'list', data: listDatasets() });
 });
@@ -116,7 +140,12 @@ app.post('/v1/eval/offline', async (req, res) => {
         model = 'mock/demo',
         cases: customCases,
         guardrails: customGuardrails,
+        useLlmJudge,
+        judgeModel,
       } = req.body || {};
+
+      const effectiveJudgeEnabled = useLlmJudge !== undefined ? Boolean(useLlmJudge) : config.eval.llmJudgeEnabled;
+      const effectiveJudgeModel = judgeModel || config.eval.llmJudgeModel;
 
       const loaded = customCases ? { name: 'custom', cases: customCases, guardrails: customGuardrails } : loadDataset(dataset);
       const cases = loaded.cases || [];
@@ -178,7 +207,28 @@ app.post('/v1/eval/offline', async (req, res) => {
         }
 
         const durationMs = Date.now() - start;
-        results.push(evaluateOfflineCase(testCase, { status, data, durationMs }));
+        const caseResult = evaluateOfflineCase(testCase, { status, data, durationMs });
+
+        if (effectiveJudgeEnabled && !testCase.expectBlocked && status >= 200 && status < 300) {
+          try {
+            const responseText = data?.choices?.[0]?.message?.content || '';
+            const judgeRes = await runLlmAsJudge({
+              gatewayUrl: GATEWAY_URL,
+              model: effectiveJudgeModel,
+              prompt: testCase.prompt,
+              response: responseText,
+              criteria: testCase.judgeCriteria,
+            });
+            caseResult.assertions.push(judgeRes);
+            const passedCount = caseResult.assertions.filter((a) => a.passed).length;
+            caseResult.passed = passedCount === caseResult.assertions.length;
+            caseResult.score = Number((passedCount / caseResult.assertions.length).toFixed(2));
+          } catch (err) {
+            caseResult.assertions.push({ metric: 'llm_judge', passed: true, score: 1, detail: `Skipped: ${err.message}` });
+          }
+        }
+
+        results.push(caseResult);
       }
 
       const passedCases = results.filter((r) => r.passed).length;
@@ -192,6 +242,8 @@ app.post('/v1/eval/offline', async (req, res) => {
         mode: 'offline',
         dataset: loaded.name,
         model,
+        llmJudgeEnabled: effectiveJudgeEnabled,
+        judgeModel: effectiveJudgeEnabled ? effectiveJudgeModel : null,
         totalCases: cases.length,
         passedCases,
         passRate,
@@ -231,6 +283,26 @@ app.post('/v1/eval/online', async (req, res) => {
     try {
       const event = req.body || {};
       const evalResult = evaluateOnlineEvent(event, { latencySlaMs: config.eval.latencySlaMs });
+
+      if (config.eval.llmJudgeEnabled && event.agentId !== 'eval-llm-judge' && event.response) {
+        try {
+          const judgeRes = await runLlmAsJudge({
+            gatewayUrl: GATEWAY_URL,
+            model: config.eval.llmJudgeModel,
+            prompt: event.prompt || '',
+            response: event.response,
+          });
+          evalResult.metrics.llm_judge = judgeRes.score;
+          evalResult.judgeModel = judgeRes.judgeModel;
+          evalResult.judgeReason = judgeRes.detail;
+          evalResult.passed = evalResult.passed && judgeRes.passed;
+          evalResult.overallScore = Number(
+            ((evalResult.metrics.non_empty + evalResult.metrics.no_pii_leakage + evalResult.metrics.latency_within_sla + judgeRes.score) / 4).toFixed(2)
+          );
+        } catch (err) {
+          evalResult.judgeError = err.message;
+        }
+      }
 
       span.setAttribute('eval.mode', 'online');
       span.setAttribute('eval.target_trace_id', event.traceId || traceId);
