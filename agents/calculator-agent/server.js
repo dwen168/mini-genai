@@ -4,7 +4,30 @@ import { createGenAIClient } from '@mini-genai/sdk';
 
 const PORT = Number(process.env.CALC_AGENT_PORT || 4011);
 const GATEWAY_URL = process.env.GENAI_PLATFORM_URL || 'http://localhost:4000';
+const REGISTRY_URL = process.env.REGISTRY_URL || 'http://localhost:4006';
 const CALCULATOR_MCP_URL = process.env.CALCULATOR_MCP_URL || 'http://localhost:4020';
+
+async function resolveMcpToolUrl(mcpId, fallbackEndpoint) {
+  let res;
+  try {
+    res = await fetch(`${REGISTRY_URL}/v1/registry/agents/${encodeURIComponent(mcpId)}`, {
+      signal: AbortSignal.timeout(1000),
+    });
+  } catch {
+    return `${fallbackEndpoint}/mcp/tools/call`;
+  }
+  if (res.status === 404) {
+    throw new Error(`MCP server "${mcpId}" is not registered in Agent Registry`);
+  }
+  if (!res.ok) {
+    throw new Error(`Registry lookup failed for MCP "${mcpId}" (${res.status})`);
+  }
+  const data = await res.json();
+  if (!data.agent?.enabled) {
+    throw new Error(`MCP server "${mcpId}" is disabled in Agent Registry`);
+  }
+  return data.agent.invokeUrl || `${fallbackEndpoint}/mcp/tools/call`;
+}
 
 const genai = createGenAIClient({
   baseUrl: GATEWAY_URL,
@@ -75,7 +98,8 @@ app.post('/handle', async (req, res) => {
     let mcpToolResult = null;
 
     if (expr) {
-      const mcpRes = await fetch(`${CALCULATOR_MCP_URL}/mcp/tools/call`, {
+      const mcpInvokeUrl = await resolveMcpToolUrl('calculator-mcp', CALCULATOR_MCP_URL);
+      const mcpRes = await fetch(mcpInvokeUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: 'calculate', arguments: { expression: expr } }),

@@ -222,6 +222,22 @@ const DEFAULT_REGISTERED_AGENTS = [
     cmRoutable: false,
     enabled: true,
   },
+  {
+    agentId: 'calculator-mcp',
+    name: 'Calculator MCP Server',
+    description: 'External MCP tool server exposing arithmetic calculate tool',
+    endpointUrl: 'http://localhost:4020',
+    handlePath: '/mcp/tools/call',
+    healthUrl: 'http://localhost:4020/health',
+    agentType: 'mcp_server',
+    defaultModel: '',
+    fallbackModel: '',
+    guardrailTemplate: 'default',
+    intentKeywords: [],
+    capabilities: ['mcp', 'tool:calculate'],
+    cmRoutable: false,
+    enabled: true,
+  },
 ];
 
 function seedDefaultAgents(db) {
