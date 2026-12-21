@@ -111,7 +111,7 @@ app.post('/v1/registry/resolve', (req, res) => {
     try {
       const { message = '', requestedAgent, capability } = req.body || {};
       const lower = String(message || '').toLowerCase();
-      const handoffKeywords = ['human agent', 'live agent', 'transfer to human', 'speak to human', '转人工', '人工客服'];
+      const handoffKeywords = ['human agent', 'live agent', 'transfer to human', 'speak to human'];
       if (handoffKeywords.some((kw) => lower.includes(kw))) {
         span.setAttribute('registry.handoff_reason', 'user_requested_handoff');
         return res.json({ agent: null, matchType: 'handoff', handoffReason: 'user_requested_handoff' });

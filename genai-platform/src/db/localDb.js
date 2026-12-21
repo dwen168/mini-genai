@@ -87,6 +87,29 @@ export function getDb() {
       estimated_cost_usd REAL NOT NULL DEFAULT 0,
       PRIMARY KEY (workspace_id, usage_date)
     );
+
+    CREATE TABLE IF NOT EXISTS usage_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trace_id TEXT,
+      session_id TEXT,
+      workspace_id TEXT NOT NULL,
+      business_unit TEXT DEFAULT 'default-bu',
+      agent_id TEXT NOT NULL,
+      model TEXT DEFAULT '',
+      provider TEXT DEFAULT '',
+      prompt_tokens INTEGER DEFAULT 0,
+      completion_tokens INTEGER DEFAULT 0,
+      total_tokens INTEGER DEFAULT 0,
+      estimated_cost_usd REAL DEFAULT 0,
+      latency_ms REAL DEFAULT 0,
+      status_code INTEGER NOT NULL,
+      guardrail_mode TEXT DEFAULT '',
+      blocked_reason TEXT DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_usage_events_created_at ON usage_events(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_usage_events_agent_id ON usage_events(agent_id);
+    CREATE INDEX IF NOT EXISTS idx_usage_events_workspace_id ON usage_events(workspace_id);
   `);
   seedDefaultAgents(db);
   db.prepare(`
@@ -157,7 +180,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     defaultModel: '',
     fallbackModel: 'mock/demo',
     guardrailTemplate: 'default',
-    intentKeywords: ['polish', 'rewrite', 'article', '润色', '改写', '文章'],
+    intentKeywords: ['polish', 'rewrite', 'article'],
     capabilities: ['multi-turn', 'writing'],
     cmRoutable: true,
     enabled: true,
@@ -173,7 +196,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     defaultModel: '',
     fallbackModel: 'mock/demo',
     guardrailTemplate: 'default',
-    intentKeywords: ['calculate', 'calc', 'math', '计算', '算一下'],
+    intentKeywords: ['calculate', 'calc', 'math'],
     capabilities: ['mcp:calculator-mcp'],
     cmRoutable: true,
     enabled: true,
@@ -189,7 +212,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     defaultModel: '',
     fallbackModel: 'mock/demo',
     guardrailTemplate: 'default',
-    intentKeywords: ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla', '股票', '走势'],
+    intentKeywords: ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla'],
     capabilities: ['a2a', 'stock-analysis'],
     cmRoutable: true,
     enabled: true,
@@ -205,7 +228,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     defaultModel: '',
     fallbackModel: 'mock/demo',
     guardrailTemplate: 'default',
-    intentKeywords: ['technical', '技术分析', '技术面'],
+    intentKeywords: ['technical'],
     capabilities: ['a2a:technical-analysis'],
     cmRoutable: true,
     enabled: true,
@@ -221,7 +244,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     defaultModel: '',
     fallbackModel: 'mock/demo',
     guardrailTemplate: 'default',
-    intentKeywords: ['fundamental', '基本面', '财报'],
+    intentKeywords: ['fundamental'],
     capabilities: ['a2a:fundamental-analysis'],
     cmRoutable: true,
     enabled: true,
@@ -717,6 +740,98 @@ export function upsertTenantQuota({ workspaceId, dailyRequestLimit, enabled = tr
 export function resetTenantDailyUsage(workspaceId) {
   const db = getDb();
   const date = getTodayDateStr();
-  db.prepare(`DELETE FROM tenant_usage_daily WHERE workspace_id = ? AND usage_date = ?`).run(workspaceId, date);
+  db.prepare(`
+    INSERT INTO tenant_usage_daily (workspace_id, usage_date, request_count, total_tokens, estimated_cost_usd)
+    VALUES (?, ?, 0, 0, 0)
+    ON CONFLICT(workspace_id, usage_date) DO UPDATE SET
+      request_count = 0,
+      total_tokens = 0,
+      estimated_cost_usd = 0
+  `).run(workspaceId, date);
   return { workspaceId, date, reset: true };
+}
+
+export function recordUsageEvent(ev) {
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO usage_events (
+      trace_id, session_id, workspace_id, business_unit, agent_id, model, provider,
+      prompt_tokens, completion_tokens, total_tokens, estimated_cost_usd,
+      latency_ms, status_code, guardrail_mode, blocked_reason, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    ev.traceId || null,
+    ev.sessionId || null,
+    ev.workspaceId || 'ws-default',
+    ev.businessUnit || 'default-bu',
+    ev.agentId || 'default-agent',
+    ev.model || '',
+    ev.provider || '',
+    Number(ev.promptTokens || 0),
+    Number(ev.completionTokens || 0),
+    Number(ev.totalTokens || 0),
+    Number(ev.estimatedCostUsd || 0),
+    Number(ev.latencyMs || 0),
+    Number(ev.statusCode || 200),
+    ev.guardrailMode || '',
+    ev.blockedReason || '',
+    ev.createdAt || new Date().toISOString()
+  );
+}
+
+export function getFinOpsAnalytics() {
+  const db = getDb();
+  const totals = db.prepare(`
+    SELECT
+      COUNT(*) AS totalCalls,
+      SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) AS blockedOrErrorCalls,
+      COALESCE(SUM(total_tokens), 0) AS totalTokens,
+      COALESCE(ROUND(SUM(estimated_cost_usd), 6), 0) AS totalCostUsd,
+      COALESCE(ROUND(AVG(CASE WHEN status_code < 400 THEN latency_ms END), 1), 0) AS avgLatencyMs
+    FROM usage_events
+  `).get();
+
+  const byAgent = db.prepare(`
+    SELECT
+      agent_id AS agentId,
+      COUNT(*) AS calls,
+      SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) AS blockedCalls,
+      COALESCE(SUM(total_tokens), 0) AS totalTokens,
+      COALESCE(ROUND(SUM(estimated_cost_usd), 6), 0) AS costUsd,
+      COALESCE(ROUND(AVG(CASE WHEN status_code < 400 THEN latency_ms END), 1), 0) AS avgLatencyMs,
+      MAX(created_at) AS lastCalledAt
+    FROM usage_events
+    GROUP BY agent_id
+    ORDER BY calls DESC, lastCalledAt DESC
+  `).all();
+
+  const byModel = db.prepare(`
+    SELECT
+      CASE WHEN model = '' THEN '(blocked before model)' ELSE model END AS model,
+      COUNT(*) AS calls,
+      COALESCE(SUM(total_tokens), 0) AS totalTokens,
+      COALESCE(ROUND(SUM(estimated_cost_usd), 6), 0) AS costUsd
+    FROM usage_events
+    GROUP BY model
+    ORDER BY calls DESC
+  `).all();
+
+  const hourlyTrend = db.prepare(`
+    SELECT
+      substr(created_at, 1, 13) || ':00' AS bucket,
+      COUNT(*) AS calls,
+      SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) AS blockedCalls,
+      COALESCE(SUM(total_tokens), 0) AS totalTokens
+    FROM usage_events
+    GROUP BY bucket
+    ORDER BY bucket DESC
+    LIMIT 16
+  `).all().reverse();
+
+  return {
+    totals,
+    byAgent,
+    byModel,
+    hourlyTrend,
+  };
 }

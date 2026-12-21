@@ -43,9 +43,9 @@ const AGENT_PROFILES = {
   },
 };
 
-const POLISH_KEYWORDS = ['polish', 'rewrite', 'article', '润色', '改写', '文章'];
-const CALC_KEYWORDS = ['calculate', 'calc', 'math', '计算', '算一下'];
-const STOCK_KEYWORDS = ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla', '股票', '走势', '基本面', '技术分析'];
+const POLISH_KEYWORDS = ['polish', 'rewrite', 'article'];
+const CALC_KEYWORDS = ['calculate', 'calc', 'math'];
+const STOCK_KEYWORDS = ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla'];
 
 function extractMathExpression(text) {
   const cleaned = String(text || '')
@@ -71,8 +71,8 @@ function detectSpecialIntent(messageText, session, requestedAgent) {
   }
   const lower = String(messageText || '').toLowerCase();
 
-  const wantsTech = lower.includes('technical') || lower.includes('技术分析') || lower.includes('技术面');
-  const wantsFund = lower.includes('fundamental') || lower.includes('基本面') || lower.includes('财报');
+  const wantsTech = lower.includes('technical');
+  const wantsFund = lower.includes('fundamental');
   if (wantsTech && !wantsFund) return 'stock-technical-agent';
   if (wantsFund && !wantsTech) return 'stock-fundamental-agent';
 
@@ -118,7 +118,6 @@ function getOrCreateSession(sessionId) {
 const UNABLE_TO_ANSWER_PATTERNS = [
   /i (?:cannot|can't|am unable to) answer/i,
   /don't have enough information/i,
-  /无法回答|暂时无法处理|超出我的能力范围/,
 ];
 
 function buildHandoffResponse({ session, sessionId, channel, reason, detail, attemptedAgent, traceId, span }) {
@@ -127,13 +126,13 @@ function buildHandoffResponse({ session, sessionId, channel, reason, detail, att
   if (attemptedAgent) span.setAttribute('cm.attempted_agent', attemptedAgent);
 
   const reasonTextMap = {
-    user_requested_handoff: '您已请求转接人工客服',
-    no_agent_found: '未找到可处理该问题的 AI Agent',
-    requested_agent_unavailable: `指定 Agent (${attemptedAgent || 'unknown'}) 未注册或已下线`,
-    agent_unavailable: `下游 Agent (${attemptedAgent || 'unknown'}) 暂不可用`,
-    agent_unable_to_answer: `Agent (${attemptedAgent || 'unknown'}) 无法回答该问题`,
+    user_requested_handoff: 'You requested to speak with a human agent',
+    no_agent_found: 'No suitable AI agent was found for this request',
+    requested_agent_unavailable: `Requested agent (${attemptedAgent || 'unknown'}) is not registered or is disabled`,
+    agent_unavailable: `Downstream agent (${attemptedAgent || 'unknown'}) is currently unavailable`,
+    agent_unable_to_answer: `Agent (${attemptedAgent || 'unknown'}) is unable to answer this question`,
   };
-  const humanMsg = `🎧 [Human Handoff] ${reasonTextMap[reason] || reason}${detail ? `（${detail}）` : ''}。已为您保留当前对话上下文，正在转接人工坐席队列（live-agent-queue）...`;
+  const humanMsg = `🎧 [Human Handoff] ${reasonTextMap[reason] || reason}${detail ? ` (${detail})` : ''}. Your conversation context has been preserved and you are being transferred to the live agent queue (live-agent-queue)...`;
 
   session.activeAgent = null;
   session.status = 'handed_off';

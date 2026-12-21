@@ -19,10 +19,10 @@ const genai = createGenAIClient({
 });
 
 const STYLES = {
-  business: ['business', 'professional', '商业', '商务', '职场'],
-  humorous: ['humorous', 'funny', 'witty', '幽默', '搞笑', '风趣'],
-  formal: ['formal', 'academic', 'official', '正式', '官方', '书面'],
-  concise: ['concise', 'short', 'brief', '简洁', '精简'],
+  business: ['business', 'professional'],
+  humorous: ['humorous', 'funny', 'witty'],
+  formal: ['formal', 'academic', 'official'],
+  concise: ['concise', 'short', 'brief'],
 };
 
 function detectStyle(messages) {
@@ -82,10 +82,10 @@ app.post('/handle', async (req, res) => {
         availableStyles: Object.keys(STYLES),
         reply:
           'Sure! I can polish your article. Which style do you prefer?\n' +
-          '• **business** (商业/专业)\n' +
-          '• **humorous** (幽默/风趣)\n' +
-          '• **formal** (正式/书面)\n' +
-          '• **concise** (简洁/精简)\n' +
+          '• **business** (professional & executive)\n' +
+          '• **humorous** (lighthearted & witty)\n' +
+          '• **formal** (academic & official)\n' +
+          '• **concise** (short & crisp)\n' +
           'Please reply with your preferred style and your text!',
         model: 'polish-agent/prompt',
         usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },

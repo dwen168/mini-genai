@@ -15,6 +15,8 @@ import {
   listTenantFinOpsSummary,
   upsertTenantQuota,
   resetTenantDailyUsage,
+  recordUsageEvent,
+  getFinOpsAnalytics,
 } from '../db/localDb.js';
 import { verifyGuardrailToken } from '../security/attestation.js';
 
@@ -373,6 +375,10 @@ app.post('/v1/finops/usage/:workspaceId/reset', (req, res) => {
   return res.json(result);
 });
 
+app.get('/v1/finops/analytics', (_req, res) => {
+  return res.json(getFinOpsAnalytics());
+});
+
 /**
  * Portkey-style LLM Gateway:
  * - Multi-tenant headers (x-business-unit, x-client-id, x-workspace-id)
@@ -436,6 +442,16 @@ app.post('/v1/chat/completions', async (req, res) => {
         span.setAttribute('finops.daily_used', quotaCheck.used);
         if (!quotaCheck.allowed) {
           span.setAttribute('finops.quota_exceeded', true);
+          recordUsageEvent({
+            traceId,
+            sessionId,
+            workspaceId,
+            businessUnit,
+            agentId,
+            model,
+            statusCode: 429,
+            blockedReason: 'daily_quota_exceeded',
+          });
           return res.status(429).json({
             error: {
               type: 'daily_quota_exceeded',
@@ -470,6 +486,17 @@ app.post('/v1/chat/completions', async (req, res) => {
         });
         if (!baselineInRes.ok || !baselineInRes.data.allowed) {
           span.setAttribute('guardrail.blocked', true);
+          recordUsageEvent({
+            traceId,
+            sessionId,
+            workspaceId,
+            businessUnit,
+            agentId,
+            model,
+            statusCode: baselineInRes.ok ? 403 : baselineInRes.status,
+            guardrailMode,
+            blockedReason: (baselineInRes.data?.reasons || []).join('; ') || 'baseline_input_block',
+          });
           return res.status(baselineInRes.ok ? 403 : baselineInRes.status).json({
             error: {
               type: 'guardrail_violation',
@@ -537,12 +564,29 @@ app.post('/v1/chat/completions', async (req, res) => {
         span.setAttribute('llm.fallback_from', llmResult.fallbackFrom);
       }
 
+      let estimatedCostUsd = 0;
+      const totalTokens = Number(llmResult.usage?.total_tokens || 0);
+      const ratePer1k = llmResult.provider === 'openai' ? 0.005 : llmResult.provider === 'google' ? 0.002 : 0.0005;
+      estimatedCostUsd = Number(((totalTokens / 1000) * ratePer1k).toFixed(6));
       if (quotaCheck) {
-        const totalTokens = Number(llmResult.usage?.total_tokens || 0);
-        const ratePer1k = llmResult.provider === 'openai' ? 0.005 : llmResult.provider === 'google' ? 0.002 : 0.0005;
-        const estimatedCostUsd = Number(((totalTokens / 1000) * ratePer1k).toFixed(6));
         recordTenantTokenUsage(workspaceId, { totalTokens, estimatedCostUsd });
       }
+      recordUsageEvent({
+        traceId,
+        sessionId,
+        workspaceId,
+        businessUnit,
+        agentId,
+        model: llmResult.modelId || model,
+        provider: llmResult.provider || '',
+        promptTokens: llmResult.usage?.prompt_tokens || 0,
+        completionTokens: llmResult.usage?.completion_tokens || 0,
+        totalTokens,
+        estimatedCostUsd,
+        latencyMs: llmResult.latencyMs || 0,
+        statusCode: 200,
+        guardrailMode,
+      });
 
       // 3. Async Online Eval (fire-and-forget)
       if (config.eval.onlineEnabled && agentId !== 'offline-eval-runner' && agentId !== 'eval-llm-judge') {

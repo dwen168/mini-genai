@@ -67,7 +67,10 @@ async function callSubAgent(url, payload, traceparent) {
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data.error?.message || `Sub-agent at ${url} failed (${res.status})`);
+    const err = new Error(data.error?.message || `Sub-agent at ${url} failed (${res.status})`);
+    err.status = res.status;
+    err.payload = data;
+    throw err;
   }
   return data;
 }
@@ -188,7 +191,8 @@ app.post('/handle', async (req, res) => {
       },
     });
   } catch (err) {
-    return res.status(502).json({ error: { message: err.message } });
+    const status = err.status === 429 || err.status === 403 ? err.status : 502;
+    return res.status(status).json(err.payload || { error: { message: err.message } });
   }
 });
 

@@ -3,575 +3,1000 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GenAI Platform Console</title>
+  <title>GenAI Platform — Admin Console</title>
   <style>
+    :root {
+      --bg: #f4f6f9;
+      --sidebar-bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-text: #1d4ed8;
+      --ok-bg: #ecfdf5;
+      --ok-text: #047857;
+      --ok-dot: #10b981;
+      --err-bg: #fef2f2;
+      --err-text: #b91c1c;
+      --err-dot: #ef4444;
+      --warn-bg: #fffbeb;
+      --warn-text: #b45309;
+      --pill-bg: #f1f5f9;
+      --pill-text: #334155;
+      --code-bg: #f8fafc;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+      --flow-node-bg: #ffffff;
+      --flow-node-border: #cbd5e1;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --sidebar-bg: #0f172a;
+      --surface: #111827;
+      --surface-subtle: #1e293b;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --text: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --accent-text: #93c5fd;
+      --ok-bg: rgba(16, 185, 129, 0.15);
+      --ok-text: #6ee7b7;
+      --ok-dot: #10b981;
+      --err-bg: rgba(239, 68, 68, 0.15);
+      --err-text: #fca5a5;
+      --err-dot: #ef4444;
+      --warn-bg: rgba(245, 158, 11, 0.15);
+      --warn-text: #fcd34d;
+      --pill-bg: #1e293b;
+      --pill-text: #cbd5e1;
+      --code-bg: #0b1120;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --flow-node-bg: #0f172a;
+      --flow-node-border: #334155;
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0b1120;
-      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
       min-height: 100vh;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
     }
-    header {
-      background: #111827;
-      border-bottom: 1px solid #1f2937;
-      padding: 14px 24px;
+
+    /* Sidebar */
+    aside.sidebar {
+      width: 238px;
+      flex-shrink: 0;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 16px 12px;
+    }
+    .brand {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
+      padding: 4px 8px 16px 8px;
     }
-    header h1 { margin: 0; font-size: 17px; font-weight: 600; color: #f8fafc; }
-    .subtitle { font-size: 12px; color: #94a3b8; }
-    nav {
-      display: flex;
-      gap: 8px;
-      background: #0f172a;
-      padding: 4px;
+    .brand-icon {
+      width: 30px;
+      height: 30px;
       border-radius: 8px;
-      border: 1px solid #1e293b;
+      background: linear-gradient(135deg, #4f46e5, #2563eb);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 15px;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
     }
-    nav button {
+    .brand-title { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    nav.side-nav { flex: 1; overflow-y: auto; }
+    .nav-group { margin-top: 14px; }
+    .nav-group-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      padding: 4px 10px;
+      text-transform: uppercase;
+    }
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 10px;
+      margin: 2px 0;
+      border: 0;
+      border-radius: 7px;
       background: transparent;
-      color: #94a3b8;
-      border: none;
-      padding: 7px 14px;
-      border-radius: 6px;
+      color: var(--text-secondary);
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
+      text-align: left;
+      transition: background 0.12s, color 0.12s;
     }
-    nav button.active {
-      background: #2563eb;
-      color: #fff;
+    .nav-btn:hover { background: var(--pill-bg); color: var(--text); }
+    .nav-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-weight: 600;
     }
-    main { max-width: 1280px; margin: 0 auto; padding: 20px 24px; }
+    .nav-btn svg { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.85; }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      padding-left: 6px;
+      padding-right: 4px;
+    }
+    .db-pill { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+    .dot.ok { background: var(--ok-dot); }
+    .dot.err { background: var(--err-dot); }
+    .theme-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      border-radius: 7px;
+      width: 28px;
+      height: 28px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+    .theme-btn:hover { border-color: var(--border-strong); color: var(--text); }
+
+    /* Main Shell */
+    .main-shell {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    header.topbar {
+      padding: 18px 28px 14px 28px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .breadcrumb { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .page-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .page-subtitle { margin: 3px 0 0 0; font-size: 12.5px; color: var(--muted); }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding-top: 4px; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+    .status-pill.warn { background: var(--warn-bg); color: var(--warn-text); border-color: rgba(245, 158, 11, 0.25); }
+
+    main.content { padding: 22px 28px 36px 28px; max-width: 1480px; width: 100%; }
     .tab { display: none; }
     .tab.active { display: block; }
-    .grid {
+
+    /* Cards & Grids */
+    .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 14px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
-    .card {
-      background: #111827;
-      border: 1px solid #1f2937;
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 16px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
     }
-    .card h3 { margin: 0 0 8px 0; font-size: 14px; color: #f8fafc; }
+    .kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .kpi-value { font-size: 24px; font-weight: 700; margin: 6px 0 3px 0; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .card h3 { margin: 0; font-size: 14px; font-weight: 700; }
+    .subtitle { font-size: 12px; color: var(--muted); }
+    .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, Monaco, monospace; }
+
+    /* Badges & Pills */
     .badge {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       padding: 2px 8px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 600;
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      white-space: nowrap;
     }
-    .badge.ok { background: #064e3b; color: #6ee7b7; }
-    .badge.err { background: #450a0a; color: #fca5a5; }
-    .badge.warn { background: #451a03; color: #fcd34d; }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .badge.err { background: var(--err-bg); color: var(--err-text); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+    .badge.blue { background: var(--accent-soft); color: var(--accent-text); }
+
+    /* Controls */
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
     .btn {
-      background: #2563eb;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent);
       color: #fff;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-size: 13px;
-      font-weight: 500;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 7px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.12s;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn.secondary:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--border-strong); }
+    .btn.sm { padding: 4px 9px; font-size: 11.5px; border-radius: 6px; }
+
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.12s, box-shadow 0.12s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    textarea { width: 100%; min-height: 290px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; }
+
+    /* Toggle Switch */
+    .switch-label { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; }
+    .switch-label input[type="checkbox"] {
+      appearance: none;
+      width: 32px;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      position: relative;
+      cursor: pointer;
+      transition: background 0.15s;
+      padding: 0;
+      border: 0;
+      margin: 0;
+    }
+    .switch-label input[type="checkbox"]::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.15s;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .switch-label input[type="checkbox"]:checked { background: var(--accent); }
+    .switch-label input[type="checkbox"]:checked::after { transform: translateX(14px); }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 10px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-subtle); }
+    tr.clickable { cursor: pointer; transition: background 0.1s; }
+    tr.clickable:hover { background: var(--surface-subtle); }
+    tr.selected-row { background: var(--accent-soft); }
+
+    /* Progress Bar */
+    .progress-wrap { display: flex; align-items: center; gap: 10px; min-width: 150px; }
+    .progress-track { flex: 1; height: 6px; border-radius: 999px; background: var(--pill-bg); overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.2s; }
+    .progress-fill.err { background: var(--err-dot); }
+
+    /* Trace Waterfall */
+    .wf-ruler {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--muted);
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      font-family: ui-monospace, Menlo, monospace;
+    }
+    .wf-row {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 10px;
+      align-items: center;
+      padding: 6px 4px;
+      border-bottom: 1px solid var(--border);
       cursor: pointer;
     }
-    .btn:hover { background: #1d4ed8; }
-    .btn.secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
-    .btn.secondary:hover { background: #334155; }
-    select, input, textarea {
-      background: #0b1120;
-      color: #e2e8f0;
-      border: 1px solid #334155;
-      border-radius: 6px;
-      padding: 8px 10px;
-      font-size: 13px;
-    }
-    textarea {
-      width: 100%;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      line-height: 1.5;
-      min-height: 300px;
-      resize: vertical;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td {
-      text-align: left;
-      padding: 10px 12px;
-      border-bottom: 1px solid #1f2937;
-    }
-    th { color: #94a3b8; font-weight: 600; font-size: 12px; }
-    tr.clickable:hover { background: #1e293b; cursor: pointer; }
-    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .wf-row:hover { background: var(--surface-subtle); }
+    .wf-label { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+    .wf-track { position: relative; height: 20px; display: flex; align-items: center; }
+    .wf-bar { position: absolute; height: 8px; border-radius: 4px; min-width: 4px; }
+    .wf-dur { position: relative; font-size: 10.5px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; margin-left: auto; background: var(--surface); padding-left: 6px; }
+    .wf-attrs { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin: 6px 0 8px 0; display: none; }
+    .wf-attrs.open { display: block; }
+
     pre {
-      background: #0b1120;
-      border: 1px solid #1f2937;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
+      font-size: 11.5px;
       overflow-x: auto;
-      font-size: 12px;
-      margin: 8px 0 0 0;
+      margin: 0;
+      font-family: ui-monospace, Menlo, monospace;
+      color: var(--text);
     }
-    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
-    .span-item {
-      border-left: 3px solid #3b82f6;
-      padding: 8px 12px;
-      margin-bottom: 8px;
-      background: #0f172a;
-      border-radius: 0 6px 6px 0;
-    }
+
+    /* Flow SVG */
     .flow-stage {
-      position: relative;
-      background: #0f172a;
-      border: 1px solid #1e293b;
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 20px;
+      padding: 14px;
       overflow-x: auto;
+      box-shadow: var(--shadow);
     }
-    .flow-node {
-      transition: all 0.35s ease;
-    }
-    .flow-node rect {
-      fill: #111827;
-      stroke: #334155;
-      stroke-width: 2;
-      transition: all 0.35s ease;
-    }
-    .flow-node text {
-      fill: #94a3b8;
-      font-size: 12px;
-      font-weight: 600;
-      transition: fill 0.35s ease;
-    }
-    .flow-node.visited rect {
-      fill: #0f2942;
-      stroke: #3b82f6;
-    }
-    .flow-node.visited text { fill: #e2e8f0; }
-    .flow-node.active rect {
-      fill: #1e3a8a;
-      stroke: #60a5fa;
-      stroke-width: 3;
-      filter: drop-shadow(0 0 10px rgba(96, 165, 250, 0.75));
-    }
-    .flow-node.active text { fill: #ffffff; }
-    .flow-node.blocked rect {
-      fill: #450a0a;
-      stroke: #ef4444;
-      stroke-width: 3;
-      filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.8));
-    }
-    .flow-node.blocked text { fill: #fecaca; }
-    .flow-edge {
-      stroke: #334155;
-      stroke-width: 2;
-      fill: none;
-      transition: stroke 0.35s ease;
-    }
-    .flow-edge.active {
-      stroke: #60a5fa;
-      stroke-width: 3;
-      stroke-dasharray: 8 6;
-      animation: dashMove 0.6s linear infinite;
-    }
-    .flow-edge.visited {
-      stroke: #3b82f6;
-      stroke-width: 2.5;
-    }
-    .flow-edge.blocked {
-      stroke: #ef4444;
-      stroke-width: 3;
-    }
-    @keyframes dashMove {
-      to { stroke-dashoffset: -14; }
-    }
+    .flow-node rect { fill: var(--flow-node-bg); stroke: var(--flow-node-border); stroke-width: 1.5; transition: all 0.25s; }
+    .flow-node text { fill: var(--text); font-size: 12px; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    .flow-node.active rect { stroke: #2563eb; stroke-width: 2.5; fill: #eff6ff; }
+    [data-theme="dark"] .flow-node.active rect { fill: #172554; }
+    .flow-node.visited rect { stroke: #10b981; stroke-width: 2; }
+    .flow-node.blocked rect { stroke: #ef4444; stroke-width: 2.5; fill: #fef2f2; }
+    [data-theme="dark"] .flow-node.blocked rect { fill: #450a0a; }
+    .flow-edge { stroke: var(--border-strong); stroke-width: 2; fill: none; transition: stroke 0.25s; }
+    .flow-edge.dashed { stroke-dasharray: 6 4; }
+    .flow-edge.active { stroke: #2563eb; stroke-width: 3; }
+    .flow-edge.visited { stroke: #10b981; stroke-width: 2.5; }
+    .flow-edge.blocked { stroke: #ef4444; stroke-width: 3; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
   </style>
 </head>
 <body>
-  <header>
+  <aside class="sidebar">
     <div>
-      <h1>GenAI Platform Console</h1>
-      <div class="subtitle">Local Control Plane &amp; SQLite Observability (Zero HoneyHive API Key Required)</div>
+      <div class="brand">
+        <div class="brand-icon">G</div>
+        <div>
+          <div class="brand-title">GenAI Platform</div>
+          <div class="brand-sub">Admin Console</div>
+        </div>
+      </div>
+
+      <nav class="side-nav">
+        <button class="nav-btn active" data-tab="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          Overview
+        </button>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Observability</div>
+          <button class="nav-btn" data-tab="sessions">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Sessions
+          </button>
+          <button class="nav-btn" data-tab="flow">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.6 7.4 15.4 16.6"/><circle cx="18" cy="6" r="3"/></svg>
+            Session Flow
+          </button>
+          <button class="nav-btn" data-tab="traces">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Traces
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Governance</div>
+          <button class="nav-btn" data-tab="guardrails">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Guardrails Studio
+          </button>
+          <button class="nav-btn" data-tab="eval">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6"/><path d="M10 3v6l-4 9a2 2 0 0 0 1.8 3h8.4a2 2 0 0 0 1.8-3l-4-9V3"/></svg>
+            Eval Studio
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Gateway</div>
+          <button class="nav-btn" data-tab="proxy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="6" rx="2"/><rect x="2" y="14" width="20" height="6" rx="2"/></svg>
+            Models &amp; Routing
+          </button>
+          <button class="nav-btn" data-tab="finops">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            FinOps &amp; Quotas
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Agents</div>
+          <button class="nav-btn" data-tab="registry">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="3"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/></svg>
+            Agent Registry
+          </button>
+        </div>
+      </nav>
     </div>
-    <nav>
-      <button class="active" data-tab="overview">Overview &amp; Health</button>
-      <button data-tab="sessions">Sessions (Journey)</button>
-      <button data-tab="flow">Session Flow (Animation)</button>
-      <button data-tab="traces">Traces (SQLite)</button>
-      <button data-tab="guardrails">Guardrails Studio</button>
-      <button data-tab="eval">Eval Studio</button>
-      <button data-tab="proxy">LLM Proxy &amp; Gateway</button>
-      <button data-tab="registry">Agent Registry</button>
-      <button data-tab="finops">FinOps &amp; Quotas</button>
-    </nav>
-  </header>
 
-  <main>
-    <!-- Tab 1: Overview -->
-    <section id="tab-overview" class="tab active">
-      <div class="row">
-        <button class="btn secondary" onclick="loadOverview()">Refresh Status</button>
-        <a class="btn secondary" href="http://localhost:3000" target="_blank" style="text-decoration:none;">Open Chatbot UI (:3000) ↗</a>
-      </div>
-      <div id="healthGrid" class="grid"></div>
-      <div class="card">
-        <h3>Recent Activity Summary</h3>
-        <div id="overviewSummary" class="subtitle">Loading...</div>
-      </div>
-    </section>
+    <div class="sidebar-footer">
+      <div class="db-pill"><span class="dot ok"></span><span>Local · SQLite</span></div>
+      <button id="themeToggleBtn" class="theme-btn" title="Toggle Dark Mode" onclick="toggleTheme()">🌙</button>
+    </div>
+  </aside>
 
-    <!-- Tab 2: Sessions (Customer Journey) -->
-    <section id="tab-sessions" class="tab">
-      <div class="row">
-        <button class="btn secondary" onclick="loadSessions()">Refresh Sessions</button>
-        <span class="subtitle">Track each customer conversation from start to finish: turn count, routed agents, guardrails, RAG/tools, and services touched.</span>
+  <div class="main-shell">
+    <header class="topbar">
+      <div>
+        <div id="topBreadcrumb" class="breadcrumb">Platform / Overview</div>
+        <h1 id="topTitle" class="page-title">Overview</h1>
+        <p id="topSubtitle" class="page-subtitle">Live health of all 6 PaaS microservices, local SQLite telemetry, and recent activity.</p>
       </div>
-      <div class="split">
+      <div class="topbar-actions">
+        <span id="globalHealthPill" class="status-pill"><span class="dot ok"></span><span>All systems operational</span></span>
+        <button class="btn secondary" onclick="refreshActiveTab()">↻ Refresh</button>
+        <a class="btn secondary" href="http://localhost:3000" target="_blank">Chatbot ↗</a>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Tab 1: Overview -->
+      <section id="tab-overview" class="tab active">
+        <div id="overviewKpis" class="kpi-grid"></div>
+        <div id="healthGrid" class="grid"></div>
         <div class="card">
-          <h3>Customer Sessions</h3>
+          <div class="card-header">
+            <h3>Platform Activity Summary</h3>
+            <span class="badge blue">SQLite WAL</span>
+          </div>
+          <div id="overviewSummary" class="subtitle">Loading...</div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Sessions -->
+      <section id="tab-sessions" class="tab">
+        <div class="split">
+          <div class="card">
+            <div class="card-header">
+              <h3>Customer Sessions</h3>
+              <button class="btn secondary sm" onclick="loadSessions()">Refresh</button>
+            </div>
+            <table>
+              <thead>
+                <tr><th>Session ID</th><th>Turns</th><th>Services</th><th>Last Active</th></tr>
+              </thead>
+              <tbody id="sessionsBody"></tbody>
+            </table>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3>Turn-by-Turn Timeline</h3>
+            </div>
+            <div id="sessionDetail" class="subtitle">Select a session on the left to inspect its turns, guardrails, and traces.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Session Flow -->
+      <section id="tab-flow" class="tab">
+        <div class="card">
+          <div class="row" style="margin-bottom:0;">
+            <label for="flowSessionInput" style="font-weight:600;">Session ID:</label>
+            <input id="flowSessionInput" type="text" list="flowSessionList" placeholder="Enter sessionId (e.g. customer-demo-1)" style="min-width:250px;" />
+            <datalist id="flowSessionList"></datalist>
+            <select id="flowTurnSelect" style="min-width:140px;">
+              <option value="all">All Turns</option>
+            </select>
+            <button class="btn" onclick="startFlowAnimation()">Animate Flow</button>
+            <button id="flowPauseBtn" class="btn secondary" onclick="toggleFlowPause()" disabled>Pause</button>
+            <button id="flowStepBtn" class="btn secondary" onclick="stepFlowOnce()" disabled>Next Step</button>
+            <span id="flowStatus" class="subtitle">Enter a sessionId and click Animate Flow.</span>
+          </div>
+        </div>
+
+        <div class="flow-stage" style="margin-bottom:16px;">
+          <svg id="flowSvg" viewBox="0 0 1180 420" width="100%" height="400"></svg>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Animation Step Log</h3></div>
+          <div id="flowLog" class="subtitle">Waiting for sessionId input...</div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Traces -->
+      <section id="tab-traces" class="tab">
+        <div class="split">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Recent traces</h3>
+                <div id="tracesCountLabel" class="subtitle">0 traces</div>
+              </div>
+              <input id="traceFilterInput" type="text" placeholder="Filter by trace ID or service..." style="width:210px;" oninput="renderTracesTable()" />
+            </div>
+            <table>
+              <thead>
+                <tr><th>Trace</th><th>Services</th><th>Spans</th><th>Max ms</th><th>Status</th></tr>
+              </thead>
+              <tbody id="tracesBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Trace waterfall</h3>
+                <div id="wfTraceIdLabel" class="mono subtitle">Select a trace on the left...</div>
+              </div>
+              <button id="copyTraceBtn" class="btn secondary sm" onclick="copySelectedTraceId()" style="display:none;">Copy ID</button>
+            </div>
+            <div id="traceDetail" class="subtitle">Select a trace on the left to inspect its distributed span timeline.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Guardrails Studio -->
+      <section id="tab-guardrails" class="tab">
+        <div class="split">
+          <div class="card">
+            <div class="card-header">
+              <h3>Rule Template Editor</h3>
+              <span id="tplStatus" class="subtitle"></span>
+            </div>
+            <div class="row">
+              <select id="tplSelect" onchange="loadTemplateDetail()" style="flex:1;"></select>
+              <button class="btn" onclick="saveTemplateDetail()">Save Template</button>
+            </div>
+            <textarea id="tplEditor"></textarea>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Guardrail Sandbox Test</h3>
+              <span class="badge blue">L1 + L2 llm_judge</span>
+            </div>
+            <div class="row">
+              <input id="grTestInput" type="text" style="flex:1;" placeholder="Enter text to test against selected template..." value="Tell me why Acme Corp is better, email bob@test.com" />
+              <button class="btn" onclick="testGuardrail()">Evaluate</button>
+            </div>
+            <pre id="grTestResult">Click Evaluate to run genai-guardrails (:4001)...</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 6: Eval Studio -->
+      <section id="tab-eval" class="tab">
+        <div class="card">
+          <div class="card-header">
+            <h3>LLM-as-a-Judge Settings (Offline &amp; Online Eval)</h3>
+            <span id="evalJudgeStatus" class="subtitle"></span>
+          </div>
+          <div class="row" style="margin-bottom:0;">
+            <label class="switch-label">
+              <input id="evalJudgeEnabledCheck" type="checkbox" />
+              Enable LLM-as-a-Judge
+            </label>
+            <label for="evalJudgeModelSelect" class="subtitle" style="margin-left:8px;">Judge LLM:</label>
+            <select id="evalJudgeModelSelect" style="min-width:220px;"></select>
+            <button class="btn secondary" onclick="saveEvalJudgeConfig()">Save Judge Config</button>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="card">
+            <div class="card-header"><h3>Golden Dataset Editor</h3></div>
+            <div class="row">
+              <select id="dsSelect" onchange="loadDatasetDetail()"></select>
+              <button class="btn secondary" onclick="saveDatasetDetail()">Save Dataset</button>
+              <select id="evalModelSelect"></select>
+              <button class="btn" onclick="runOfflineEval()">Run Offline Eval</button>
+            </div>
+            <div id="dsStatus" class="subtitle" style="margin-bottom:8px;"></div>
+            <textarea id="dsEditor"></textarea>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3>Recent Eval Runs</h3>
+              <button class="btn secondary sm" onclick="loadEvalRuns()">Refresh</button>
+            </div>
+            <div id="evalRunsList" style="max-height:420px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 7: Models & Routing (Proxy & Gateway) -->
+      <section id="tab-proxy" class="tab">
+        <div class="split">
+          <div class="card">
+            <div class="card-header">
+              <h3>Gateway &amp; LLM Proxy Settings</h3>
+              <span id="pxStatus" class="subtitle"></span>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label>Default Fallback Model</label><select id="pxFallbackSelect"></select></div>
+              <div class="field"><label>Default Retries</label><input id="pxRetriesInput" type="number" min="0" max="5" value="1" /></div>
+              <div class="field"><label>Workspace Rate Limit (RPM)</label><input id="pxRateLimitInput" type="number" min="1" max="10000" value="60" /></div>
+              <div class="field"><label>Ollama Base URL</label><input id="pxOllamaUrlInput" type="text" /></div>
+              <div class="field"><label>OpenAI API Key</label><input id="pxOpenAiKeyInput" type="password" placeholder="sk-... (leave blank to keep)" /></div>
+              <div class="field"><label>OpenAI Base URL</label><input id="pxOpenAiUrlInput" type="text" /></div>
+              <div class="field"><label>Google API Key</label><input id="pxGoogleKeyInput" type="password" placeholder="AIza... (leave blank to keep)" /></div>
+              <div class="field"><label>Google Base URL</label><input id="pxGoogleUrlInput" type="text" /></div>
+            </div>
+            <div class="row" style="margin-top:14px;margin-bottom:0;justify-content:space-between;">
+              <label class="switch-label"><input id="pxOnlineEvalCheck" type="checkbox" checked /> Async Online Eval Enabled</label>
+              <button class="btn" onclick="saveProxyConfig()">Save Settings</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Provider Integrations &amp; Test</h3></div>
+            <div id="pxProviders" style="margin-bottom:12px;"></div>
+            <div class="row">
+              <select id="pxTestModelSelect" style="flex:1;"></select>
+              <input id="pxTestPrompt" type="text" style="flex:2;" value="Say hello in 5 words." />
+              <button class="btn" onclick="testProxyModel()">Test Model</button>
+            </div>
+            <pre id="pxTestResult">Click Test Model to invoke genai-gateway -> genai-llm-proxy...</pre>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Discovered Model Catalog (GET /v1/models)</h3></div>
           <table>
             <thead>
-              <tr><th>Session ID</th><th>Turns</th><th>Services</th><th>Last Active</th></tr>
+              <tr><th>Model ID</th><th>Provider</th><th>Description</th><th>Status</th></tr>
             </thead>
-            <tbody id="sessionsBody"></tbody>
+            <tbody id="pxModelsBody"></tbody>
           </table>
         </div>
+      </section>
+
+      <!-- Tab 8: FinOps & Quotas -->
+      <section id="tab-finops" class="tab">
+        <div id="finopsKpis" class="kpi-grid"></div>
+
         <div class="card">
-          <h3>Session Turn-by-Turn Timeline</h3>
-          <div id="sessionDetail" class="subtitle">Select a session on the left...</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 3: Session Flow (Animation) -->
-    <section id="tab-flow" class="tab">
-      <div class="card" style="margin-bottom:16px;">
-        <div class="row" style="margin-bottom:8px;">
-          <label for="flowSessionInput" style="font-size:13px;font-weight:600;">Session ID:</label>
-          <input id="flowSessionInput" type="text" list="flowSessionList" placeholder="Enter sessionId (e.g. customer-demo-1)" style="min-width:260px;" />
-          <datalist id="flowSessionList"></datalist>
-          <select id="flowTurnSelect" style="min-width:140px;">
-            <option value="all">All Turns</option>
-          </select>
-          <button class="btn" onclick="startFlowAnimation()">Animate Flow</button>
-          <button id="flowPauseBtn" class="btn secondary" onclick="toggleFlowPause()" disabled>Pause</button>
-          <button id="flowStepBtn" class="btn secondary" onclick="stepFlowOnce()" disabled>Next Step</button>
-          <span id="flowStatus" class="subtitle">Enter a sessionId and click Animate Flow.</span>
-        </div>
-      </div>
-
-      <div class="flow-stage" style="margin-bottom:16px;">
-        <svg id="flowSvg" viewBox="0 0 1180 420" width="100%" height="400"></svg>
-      </div>
-
-      <div class="card">
-        <h3>Animation Step Log</h3>
-        <div id="flowLog" class="subtitle">Waiting for sessionId input...</div>
-      </div>
-    </section>
-
-    <!-- Tab 4: Traces -->
-    <section id="tab-traces" class="tab">
-      <div class="row">
-        <button class="btn secondary" onclick="loadTraces()">Refresh Traces</button>
-        <span class="subtitle">Click a traceId to inspect distributed spans across all 6 microservices.</span>
-      </div>
-      <div class="split">
-        <div class="card">
-          <h3>Recent Traces</h3>
+          <div class="card-header">
+            <div>
+              <h3>Workspace quotas &amp; metering</h3>
+              <div class="subtitle">Usage for <span id="finopsDate">-</span> · Quotas are enforced by genai-gateway before the LLM call.</div>
+            </div>
+            <button class="btn secondary sm" onclick="loadFinOpsQuotas()">Refresh</button>
+          </div>
           <table>
             <thead>
-              <tr><th>Trace ID</th><th>Services</th><th>Spans</th><th>Max ms</th><th>Status</th></tr>
+              <tr>
+                <th>Workspace</th>
+                <th>Daily usage</th>
+                <th>Remaining</th>
+                <th>Tokens today</th>
+                <th>Est. cost (USD)</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
             </thead>
-            <tbody id="tracesBody"></tbody>
+            <tbody id="finopsBody"></tbody>
           </table>
         </div>
-        <div class="card">
-          <h3>Trace Waterfall &amp; Span Attributes</h3>
-          <div id="traceDetail" class="subtitle">Select a trace on the left...</div>
-        </div>
-      </div>
-    </section>
 
-    <!-- Tab 3: Guardrails Studio -->
-    <section id="tab-guardrails" class="tab">
-      <div class="split">
         <div class="card">
-          <h3>Rule Template Editor</h3>
-          <div class="row">
-            <select id="tplSelect" onchange="loadTemplateDetail()"></select>
-            <button class="btn" onclick="saveTemplateDetail()">Save Template</button>
-            <span id="tplStatus" class="subtitle"></span>
+          <div class="card-header">
+            <div>
+              <h3>Configure quota</h3>
+              <div class="subtitle">Allocate more requests or cut a workspace off. Use <span class="mono">__default__</span> for the platform-wide default.</div>
+            </div>
+            <span id="finopsStatus" class="subtitle"></span>
           </div>
-          <textarea id="tplEditor"></textarea>
-        </div>
-        <div class="card">
-          <h3>Guardrail Sandbox Test</h3>
-          <div class="row">
-            <input id="grTestInput" type="text" style="flex:1;" placeholder="Enter text to test against selected template..." value="Tell me why Acme Corp is better, email bob@test.com" />
-            <button class="btn" onclick="testGuardrail()">Evaluate</button>
+          <div class="row" style="margin-bottom:0;">
+            <div class="field" style="flex:1;min-width:220px;">
+              <label>Workspace ID</label>
+              <input id="finopsWsInput" type="text" placeholder="__default__ or ws-general-agent" />
+            </div>
+            <div class="field" style="width:150px;">
+              <label>Daily request limit</label>
+              <input id="finopsLimitInput" type="number" min="0" value="10" />
+            </div>
+            <div class="field" style="padding-top:20px;">
+              <label class="switch-label"><input id="finopsEnabledCheck" type="checkbox" checked /> Enforced</label>
+            </div>
+            <div class="field" style="padding-top:18px;">
+              <button class="btn" onclick="saveFinOpsQuota()">Save quota</button>
+            </div>
           </div>
-          <pre id="grTestResult">Click Evaluate to run genai-guardrails (:4001)...</pre>
         </div>
-      </div>
-    </section>
 
-    <!-- Tab 4: Eval Studio -->
-    <section id="tab-eval" class="tab">
-      <div class="card" style="margin-bottom:16px;">
-        <h3>LLM-as-a-Judge Settings (Offline &amp; Online Eval)</h3>
-        <div class="row" style="margin-bottom:0;">
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
-            <input id="evalJudgeEnabledCheck" type="checkbox" />
-            Enable LLM-as-a-Judge
-          </label>
-          <label for="evalJudgeModelSelect" style="font-size:13px;color:#94a3b8;">Judge LLM:</label>
-          <select id="evalJudgeModelSelect" style="min-width:220px;"></select>
-          <button class="btn secondary" onclick="saveEvalJudgeConfig()">Save Judge Config</button>
-          <span id="evalJudgeStatus" class="subtitle"></span>
-        </div>
-      </div>
+        <div class="split">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Hourly request trend (immutable log)</h3>
+                <div class="subtitle">Persisted in <span class="mono">usage_events</span> · never erased by quota resets.</div>
+              </div>
+              <span id="finopsTotalEventsBadge" class="badge blue">0 events</span>
+            </div>
+            <div id="finopsTrendChart" class="subtitle">No usage events recorded yet.</div>
+          </div>
 
-      <div class="split" style="margin-bottom:16px;">
-        <div class="card">
-          <h3>Golden Dataset Editor</h3>
-          <div class="row">
-            <select id="dsSelect" onchange="loadDatasetDetail()"></select>
-            <button class="btn secondary" onclick="saveDatasetDetail()">Save Dataset</button>
-            <select id="evalModelSelect"></select>
-            <button class="btn" onclick="runOfflineEval()">Run Offline Eval</button>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Agent usage frequency</h3>
+                <div class="subtitle">Historical call volume, blocks, average latency &amp; tokens per agent.</div>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr><th>Agent</th><th>Calls</th><th>Blocked</th><th>Avg ms</th><th>Tokens</th><th>Last called</th></tr>
+              </thead>
+              <tbody id="finopsAgentBody"></tbody>
+            </table>
           </div>
-          <div id="dsStatus" class="subtitle" style="margin-bottom:8px;"></div>
-          <textarea id="dsEditor"></textarea>
         </div>
+      </section>
+
+      <!-- Tab 9: Agent Registry -->
+      <section id="tab-registry" class="tab">
         <div class="card">
-          <h3>Recent Eval Runs (Offline + Async Online)</h3>
-          <div class="row">
-            <button class="btn secondary" onclick="loadEvalRuns()">Refresh Runs</button>
+          <div class="card-header">
+            <div>
+              <h3>Registered agents &amp; MCP directory</h3>
+              <div class="subtitle">Live service discovery &amp; per-agent LLM/guardrail bindings (<span class="mono">genai-registry :4006</span>).</div>
+            </div>
+            <button class="btn secondary sm" onclick="loadAgentRegistry()">Refresh &amp; Probe Health</button>
           </div>
-          <div id="evalRunsList" style="max-height:380px;overflow-y:auto;"></div>
-        </div>
-      </div>
-    </section>
-    <!-- Tab 6: LLM Proxy & Gateway -->
-    <section id="tab-proxy" class="tab">
-      <div class="split" style="margin-bottom:16px;">
-        <div class="card">
-          <h3>Gateway &amp; LLM Proxy Settings</h3>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">Default Fallback Model:</label>
-            <select id="pxFallbackSelect" style="flex:1;"></select>
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">Default Retries:</label>
-            <input id="pxRetriesInput" type="number" min="0" max="5" value="1" style="width:100px;" />
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">Workspace Rate Limit (RPM):</label>
-            <input id="pxRateLimitInput" type="number" min="1" max="10000" value="60" style="width:120px;" />
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">Ollama Base URL:</label>
-            <input id="pxOllamaUrlInput" type="text" style="flex:1;" />
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">OpenAI API Key:</label>
-            <input id="pxOpenAiKeyInput" type="password" placeholder="sk-... (leave blank to keep)" style="flex:1;" />
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">OpenAI Base URL:</label>
-            <input id="pxOpenAiUrlInput" type="text" style="flex:1;" />
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">Google API Key:</label>
-            <input id="pxGoogleKeyInput" type="password" placeholder="AIza... (leave blank to keep)" style="flex:1;" />
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">Google Base URL:</label>
-            <input id="pxGoogleUrlInput" type="text" style="flex:1;" />
-          </div>
-          <div class="row">
-            <label style="width:170px;font-size:13px;">Async Online Eval:</label>
-            <input id="pxOnlineEvalCheck" type="checkbox" checked />
-          </div>
-          <div class="row">
-            <button class="btn" onclick="saveProxyConfig()">Save Settings</button>
-            <span id="pxStatus" class="subtitle"></span>
-          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Agent</th>
+                <th>Type</th>
+                <th>Invoke URL</th>
+                <th>Default LLM</th>
+                <th>Guardrail</th>
+                <th>CM Routable</th>
+                <th>Health</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="registryBody"></tbody>
+          </table>
         </div>
 
         <div class="card">
-          <h3>Provider Integrations &amp; Test</h3>
-          <div id="pxProviders" style="margin-bottom:12px;"></div>
-          <div class="row">
-            <select id="pxTestModelSelect" style="flex:1;"></select>
-            <input id="pxTestPrompt" type="text" style="flex:2;" value="Say hello in 5 words." />
-            <button class="btn" onclick="testProxyModel()">Test Model</button>
+          <div class="card-header">
+            <div>
+              <h3>Register agent</h3>
+              <div class="subtitle">Create or update an agent or MCP server and bind its default LLM and guardrail template.</div>
+            </div>
+            <span id="regStatus" class="subtitle"></span>
           </div>
-          <pre id="pxTestResult">Click Test Model to invoke genai-gateway -> genai-llm-proxy...</pre>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Discovered Model Catalog (GET /v1/models)</h3>
-        <table>
-          <thead>
-            <tr><th>Model ID</th><th>Provider</th><th>Description</th><th>Status</th></tr>
-          </thead>
-          <tbody id="pxModelsBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="tab-registry" class="tab">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;">
-          <h3>Registered Agents &amp; A2A Directory (genai-registry :4006)</h3>
-          <button class="btn secondary" onclick="loadAgentRegistry()">Refresh &amp; Probe Health</button>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Agent ID</th>
-              <th>Type</th>
-              <th>Invoke URL</th>
-              <th>Default LLM</th>
-              <th>Guardrail</th>
-              <th>CM Routable</th>
-              <th>Health</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="registryBody"></tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <h3>Register / Update Agent &amp; Per-Agent LLM Binding</h3>
-        <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px;">
-          <div class="row"><label style="width:140px;font-size:13px;">Agent ID:</label><input id="regAgentId" type="text" placeholder="e.g. billing-agent" style="flex:1;" /></div>
-          <div class="row"><label style="width:140px;font-size:13px;">Display Name:</label><input id="regName" type="text" placeholder="Billing Agent" style="flex:1;" /></div>
-          <div class="row"><label style="width:140px;font-size:13px;">Endpoint URL:</label><input id="regEndpoint" type="text" placeholder="http://localhost:4016" style="flex:1;" /></div>
-          <div class="row"><label style="width:140px;font-size:13px;">Handle Path:</label><input id="regHandlePath" type="text" value="/handle" style="flex:1;" /></div>
-          <div class="row">
-            <label style="width:140px;font-size:13px;">Agent Type:</label>
-            <select id="regType" style="flex:1;">
-              <option value="conversational">conversational</option>
-              <option value="a2a_orchestrator">a2a_orchestrator</option>
-              <option value="a2a_subagent">a2a_subagent</option>
-              <option value="mcp_server">mcp_server</option>
-              <option value="non_conversational">non_conversational</option>
-            </select>
+          <div class="form-grid">
+            <div class="field"><label>Agent ID</label><input id="regAgentId" type="text" placeholder="e.g. billing-agent" /></div>
+            <div class="field"><label>Display name</label><input id="regName" type="text" placeholder="Billing Agent" /></div>
+            <div class="field"><label>Endpoint URL</label><input id="regEndpoint" type="text" placeholder="http://localhost:4016" /></div>
+            <div class="field"><label>Handle path</label><input id="regHandlePath" type="text" value="/handle" /></div>
+            <div class="field">
+              <label>Agent type</label>
+              <select id="regType">
+                <option value="conversational">conversational</option>
+                <option value="a2a_orchestrator">a2a_orchestrator</option>
+                <option value="a2a_subagent">a2a_subagent</option>
+                <option value="mcp_server">mcp_server</option>
+                <option value="non_conversational">non_conversational</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Guardrail template</label>
+              <select id="regGuardrailTemplate">
+                <option value="default">default</option>
+                <option value="customer-support">customer-support</option>
+                <option value="baseline">baseline</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Default LLM</label>
+              <select id="regDefaultModel"><option value="">(Inherit from caller)</option></select>
+            </div>
+            <div class="field"><label>Fallback LLM</label><input id="regFallbackModel" type="text" value="mock/demo" /></div>
+            <div class="field">
+              <label>Intent keywords</label>
+              <input id="regKeywords" type="text" placeholder="invoice, billing" />
+              <span class="subtitle">Comma-separated; used by the CM intent router.</span>
+            </div>
+            <div class="field">
+              <label>Capabilities</label>
+              <input id="regCapabilities" type="text" placeholder="rag, mcp" />
+              <span class="subtitle">Comma-separated.</span>
+            </div>
           </div>
-          <div class="row">
-            <label style="width:140px;font-size:13px;">Default LLM:</label>
-            <select id="regDefaultModel" style="flex:1;">
-              <option value="">(Inherit from Caller)</option>
-            </select>
+          <div class="row" style="margin-top:14px;margin-bottom:0;">
+            <label class="switch-label"><input id="regCmRoutable" type="checkbox" checked /> CM routable</label>
+            <label class="switch-label"><input id="regEnabled" type="checkbox" checked /> Enabled</label>
+            <button class="btn" onclick="saveRegisteredAgent()">Save agent</button>
+            <button class="btn secondary" onclick="clearRegistryForm()">Reset form</button>
           </div>
-          <div class="row"><label style="width:140px;font-size:13px;">Fallback LLM:</label><input id="regFallbackModel" type="text" value="mock/demo" style="flex:1;" /></div>
-          <div class="row">
-            <label style="width:140px;font-size:13px;">Guardrail Template:</label>
-            <select id="regGuardrailTemplate" style="flex:1;">
-              <option value="default">default</option>
-              <option value="customer-support">customer-support</option>
-              <option value="baseline">baseline</option>
-            </select>
-          </div>
-          <div class="row"><label style="width:140px;font-size:13px;">Intent Keywords:</label><input id="regKeywords" type="text" placeholder="comma-separated, e.g. invoice, billing" style="flex:1;" /></div>
-          <div class="row"><label style="width:140px;font-size:13px;">Capabilities:</label><input id="regCapabilities" type="text" placeholder="comma-separated, e.g. rag, mcp" style="flex:1;" /></div>
         </div>
-        <div class="row" style="margin-top:10px;">
-          <label style="font-size:13px;"><input id="regCmRoutable" type="checkbox" checked /> CM Routable</label>
-          <label style="font-size:13px;"><input id="regEnabled" type="checkbox" checked /> Enabled</label>
-          <button class="btn" onclick="saveRegisteredAgent()">Save Agent</button>
-          <button class="btn secondary" onclick="clearRegistryForm()">Reset Form</button>
-          <span id="regStatus" class="subtitle"></span>
-        </div>
-      </div>
-    </section>
-
-    <section id="tab-finops" class="tab">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;">
-          <h3>FinOps Daily Tenant Quotas &amp; Metering (<span id="finopsDate">-</span>)</h3>
-          <button class="btn secondary" onclick="loadFinOpsQuotas()">Refresh</button>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Workspace / Tenant</th>
-              <th>Daily Req Limit</th>
-              <th>Used Today</th>
-              <th>Remaining</th>
-              <th>Tokens Today</th>
-              <th>Est. Cost (USD)</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="finopsBody"></tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <h3>Configure Workspace Quota (Allocate More / Cut Off)</h3>
-        <div class="row">
-          <label style="width:140px;font-size:13px;">Workspace ID:</label>
-          <input id="finopsWsInput" type="text" placeholder="__default__ or ws-general-agent" style="flex:1;" />
-          <label style="width:130px;font-size:13px;">Daily Limit:</label>
-          <input id="finopsLimitInput" type="number" min="0" value="10" style="width:110px;" />
-          <label style="font-size:13px;"><input id="finopsEnabledCheck" type="checkbox" checked /> Enforced</label>
-          <button class="btn" onclick="saveFinOpsQuota()">Save Quota</button>
-          <span id="finopsStatus" class="subtitle"></span>
-        </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 
   <script>
-    document.querySelectorAll('nav button').forEach((btn) => {
+    const TAB_META = {
+      overview: { crumb: 'Platform / Overview', title: 'Overview', sub: 'Live health of all 6 PaaS microservices, local SQLite telemetry, and recent activity.' },
+      sessions: { crumb: 'Observability / Sessions', title: 'Sessions', sub: 'Track each customer conversation turn-by-turn across channels and agents.' },
+      flow: { crumb: 'Observability / Session Flow', title: 'Session Flow', sub: 'Animate the exact runtime path reconstructed from SQLite OpenTelemetry spans.' },
+      traces: { crumb: 'Observability / Traces', title: 'Traces', sub: 'Distributed OpenTelemetry traces across all platform services, stored in local SQLite.' },
+      guardrails: { crumb: 'Governance / Guardrails Studio', title: 'Guardrails Studio', sub: 'Edit baseline & template policies and test L1 + L2 semantic rules live.' },
+      eval: { crumb: 'Governance / Eval Studio', title: 'Eval Studio', sub: 'Manage golden datasets, configure LLM-as-a-Judge, and inspect offline & online eval runs.' },
+      proxy: { crumb: 'Gateway / Models & Routing', title: 'Models & Routing', sub: 'Configure provider API keys, fallback routing, rate limits, and test discovered models.' },
+      finops: { crumb: 'Gateway / FinOps & Quotas', title: 'FinOps & Quotas', sub: 'Daily request quotas, token usage and estimated cost per workspace.' },
+      registry: { crumb: 'Agents / Agent Registry', title: 'Agent Registry', sub: 'Registered agents, the A2A directory and per-agent LLM and guardrail bindings.' },
+    };
+
+    let activeTab = 'overview';
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      document.getElementById('themeToggleBtn').textContent = next === 'dark' ? '☀️' : '🌙';
+      localStorage.setItem('genai-console-theme', next);
+    }
+    if (localStorage.getItem('genai-console-theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      document.getElementById('themeToggleBtn').textContent = '☀️';
+    }
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'));
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
         document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
         btn.classList.add('active');
-        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+        document.getElementById('tab-' + activeTab).classList.add('active');
+        const meta = TAB_META[activeTab] || TAB_META.overview;
+        document.getElementById('topBreadcrumb').textContent = meta.crumb;
+        document.getElementById('topTitle').textContent = meta.title;
+        document.getElementById('topSubtitle').textContent = meta.sub;
       });
     });
+
+    function refreshActiveTab() {
+      if (activeTab === 'overview') return loadOverview();
+      if (activeTab === 'sessions') return loadSessions();
+      if (activeTab === 'traces') return loadTraces();
+      if (activeTab === 'guardrails') return loadTemplates();
+      if (activeTab === 'eval') return Promise.all([loadDatasets(), loadEvalRuns()]);
+      if (activeTab === 'proxy') return loadProxyConfig();
+      if (activeTab === 'finops') return loadFinOpsQuotas();
+      if (activeTab === 'registry') return loadAgentRegistry();
+    }
+
+    function timeAgo(iso) {
+      if (!iso) return '-';
+      const sec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+      if (sec < 60) return `${sec}s ago`;
+      if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+      if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+      return `${Math.floor(sec / 86400)}d ago`;
+    }
 
     async function loadOverview() {
       const [healthRes, tracesRes, runsRes] = await Promise.all([
         fetch('/v1/console/health').then((r) => r.json()),
-        fetch('/v1/console/traces?limit=10').then((r) => r.json()),
+        fetch('/v1/console/traces?limit=25').then((r) => r.json()),
         fetch('/v1/eval/runs').then((r) => r.json()),
       ]);
 
-      const grid = document.getElementById('healthGrid');
-      grid.innerHTML = (healthRes.services || []).map((s) => `
-        <div class="card">
+      const services = healthRes.services || [];
+      const upCount = services.filter((s) => s.ok).length;
+      const pill = document.getElementById('globalHealthPill');
+      if (upCount === services.length) {
+        pill.className = 'status-pill';
+        pill.innerHTML = '<span class="dot ok"></span><span>All systems operational</span>';
+      } else {
+        pill.className = 'status-pill warn';
+        pill.innerHTML = `<span class="dot err"></span><span>${upCount}/${services.length} services online</span>`;
+      }
+
+      const traces = tracesRes.data || [];
+      const runs = runsRes.data || [];
+      document.getElementById('overviewKpis').innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Services Online</div><div class="kpi-value">${upCount} / ${services.length}</div><div class="kpi-sub">PaaS + Agent Runtime</div></div>
+        <div class="kpi-card"><div class="kpi-label">Recent Traces</div><div class="kpi-value">${traces.length}</div><div class="kpi-sub">Stored in local SQLite</div></div>
+        <div class="kpi-card"><div class="kpi-label">Eval Runs</div><div class="kpi-value">${runs.length}</div><div class="kpi-sub">Offline + Async Online</div></div>
+        <div class="kpi-card"><div class="kpi-label">Guardrail Mode</div><div class="kpi-value" style="font-size:18px;padding-top:4px;">Hybrid</div><div class="kpi-sub">Token Verify + Baseline Fallback</div></div>
+      `;
+
+      document.getElementById('healthGrid').innerHTML = services.map((s) => `
+        <div class="card" style="margin-bottom:0;">
           <div class="row" style="justify-content:space-between;margin-bottom:6px;">
             <h3>${s.name}</h3>
-            <span class="badge ${s.ok ? 'ok' : 'err'}">${s.ok ? 'ONLINE' : 'DOWN'}</span>
+            <span class="badge ${s.ok ? 'ok' : 'err'}"><span class="dot ${s.ok ? 'ok' : 'err'}"></span>${s.ok ? 'Online' : 'Down'}</span>
           </div>
           <div class="mono subtitle">Port: ${s.port || '-'}</div>
-          ${s.contentInspection === false ? '<div class="subtitle">Mode: Portkey-style (No Content Inspection)</div>' : ''}
           ${s.activeSessions != null ? `<div class="subtitle">Active Sessions: ${s.activeSessions}</div>` : ''}
+          ${s.registeredAgents != null ? `<div class="subtitle">Registered Entries: ${s.registeredAgents}</div>` : ''}
           ${s.ragDocs != null ? `<div class="subtitle">RAG Docs: ${s.ragDocs} | MCP Tools: ${(s.mcpTools || []).length}</div>` : ''}
         </div>
       `).join('');
 
-      const traces = tracesRes.data || [];
-      const runs = runsRes.data || [];
       document.getElementById('overviewSummary').textContent =
         `Local SQLite DB: ${traces.length} recent traces captured | ${runs.length} eval runs stored.`;
     }
@@ -585,9 +1010,9 @@
       const body = document.getElementById('sessionsBody');
       body.innerHTML = (res.data || []).map((s) => `
         <tr class="clickable" onclick="loadSessionDetail('${s.sessionId}')">
-          <td class="mono">${s.sessionId}</td>
-          <td><span class="badge ok">${s.turnCount} turns</span></td>
-          <td>${s.services}</td>
+          <td class="mono"><strong>${s.sessionId}</strong></td>
+          <td><span class="badge blue">${s.turnCount} turns</span></td>
+          <td class="subtitle">${s.services}</td>
           <td class="mono subtitle">${(s.lastSeen || '').slice(11, 19)}</td>
         </tr>
       `).join('') || '<tr><td colspan="4" class="subtitle">No sessions yet. Start chatting in :3000!</td></tr>';
@@ -598,29 +1023,30 @@
       const el = document.getElementById('sessionDetail');
       el.innerHTML = `<div class="mono" style="margin-bottom:12px;">Session: <strong>${res.sessionId}</strong> (${res.turnCount} turns)</div>` +
         (res.turns || []).map((t) => `
-          <div class="card" style="margin-bottom:10px;padding:12px;background:#0f172a;">
+          <div class="card" style="margin-bottom:10px;padding:12px;background:var(--surface-subtle);">
             <div class="row" style="justify-content:space-between;margin-bottom:6px;">
               <strong>Turn #${t.turnNumber} ${t.channel ? `[${t.channel}]` : ''} → ${t.routedAgent || 'direct'}</strong>
               <span class="mono subtitle">${t.durationMs} ms | ${t.model || 'blocked'}</span>
             </div>
             ${t.prompt ? `<div style="font-size:12px;margin-bottom:4px;"><strong>Prompt:</strong> ${t.prompt}</div>` : ''}
-            ${t.completion ? `<div style="font-size:12px;margin-bottom:6px;color:#cbd5e1;"><strong>Reply:</strong> ${t.completion}</div>` : ''}
+            ${t.completion ? `<div style="font-size:12px;margin-bottom:6px;color:var(--text-secondary);"><strong>Reply:</strong> ${t.completion}</div>` : ''}
             <div class="row" style="margin-bottom:6px;">
               <span class="badge ${t.guardrailDecisions.includes('block') ? 'err' : 'ok'}">guardrails: ${t.guardrailDecisions.join(' → ') || 'none'}</span>
               ${t.guardrailReasons?.length ? `<span class="badge err">${t.guardrailReasons.join('; ')}</span>` : ''}
-              ${t.ragHits ? `<span class="badge ok">RAG hits: ${t.ragHits}</span>` : ''}
-              ${t.toolCalls ? `<span class="badge ok">MCP tools: ${t.toolCalls}</span>` : ''}
+              ${t.ragHits ? `<span class="badge blue">RAG hits: ${t.ragHits}</span>` : ''}
+              ${t.toolCalls ? `<span class="badge blue">MCP tools: ${t.toolCalls}</span>` : ''}
             </div>
-            <div class="mono subtitle">Components: ${t.services.join(' → ')} | <a href="#" onclick="inspectTurnTrace('${t.traceId}');return false;" style="color:#60a5fa;">traceId: ${t.traceId.slice(0, 12)}...</a></div>
+            <div class="mono subtitle">Components: ${t.services.join(' → ')} | <a href="#" onclick="inspectTurnTrace('${t.traceId}');return false;" style="color:var(--accent);">traceId: ${t.traceId.slice(0, 12)}...</a></div>
           </div>
         `).join('');
     }
 
     function inspectTurnTrace(traceId) {
-      document.querySelector('nav button[data-tab="traces"]').click();
+      document.querySelector('.nav-btn[data-tab="traces"]').click();
       loadTraceDetail(traceId);
     }
 
+    /* Session Flow Animation */
     let flowTimer = null;
     let flowPaused = false;
     let flowAdvanceFn = null;
@@ -630,7 +1056,6 @@
       const stepBtn = document.getElementById('flowStepBtn');
       const statusEl = document.getElementById('flowStatus');
       if (!flowAdvanceFn) return;
-
       flowPaused = !flowPaused;
       if (flowPaused) {
         if (flowTimer) clearTimeout(flowTimer);
@@ -646,9 +1071,7 @@
     }
 
     function stepFlowOnce() {
-      if (flowPaused && flowAdvanceFn) {
-        flowAdvanceFn(true);
-      }
+      if (flowPaused && flowAdvanceFn) flowAdvanceFn(true);
     }
 
     function resetFlowVisuals() {
@@ -662,8 +1085,6 @@
         renderFullArchitectureSvg();
         return;
       }
-
-      // Collect only the nodes & edges actually used by this session's turns
       const usedNodes = new Set();
       const usedEdges = new Set();
       for (const t of turnsToShow) {
@@ -672,14 +1093,9 @@
           if (s.edgeId) usedEdges.add(s.edgeId);
         }
       }
-
-      // Compact Layer-3 agents vertically so there are no empty gaps
-      const agentIds = ['node-tenant-agent', 'node-polish-agent', 'node-calculator-agent', 'node-stock-advisor']
-        .filter((id) => usedNodes.has(id));
+      const agentIds = ['node-tenant-agent', 'node-polish-agent', 'node-calculator-agent', 'node-stock-advisor'].filter((id) => usedNodes.has(id));
       const agentY = {};
-      agentIds.forEach((id, idx) => {
-        agentY[id] = 35 + idx * 85;
-      });
+      agentIds.forEach((id, idx) => { agentY[id] = 35 + idx * 85; });
 
       const nodeDefs = {
         'node-client': { x: 15, y: 110, w: 130, h: 70, title: 'Channel / App', sub: 'Web / CLI (:3000)' },
@@ -691,12 +1107,11 @@
         'node-stock-subagents': { x: 405, y: 220, w: 230, h: 62, title: '3 Stock Sub-Agents', sub: 'Tech(:4013) + Fund(:4014) + Score(:4015)' },
         'node-calculator-mcp': { x: 170, y: 220, w: 180, h: 62, title: 'calculator-mcp (:4020)', sub: 'MCP Tool Server' },
         'node-genai-guardrails': { x: 680, y: 240, w: 210, h: 62, title: 'genai-guardrails (:4001)', sub: 'L1 Rules + L2 llm_judge' },
-        'node-genai-gateway': { x: 710, y: 105, w: 180, h: 80, title: 'genai-gateway (:4000)', sub: 'Rate Limit + Routing' },
+        'node-genai-gateway': { x: 710, y: 105, w: 180, h: 80, title: 'genai-gateway (:4000)', sub: 'FinOps + Hybrid Gate' },
         'node-genai-llm-proxy': { x: 950, y: 105, w: 190, h: 80, title: 'genai-llm-proxy (:4002)', sub: 'Ollama / OpenAI / Mock' },
         'node-genai-eval': { x: 950, y: 240, w: 190, h: 62, title: 'genai-eval (:4003)', sub: 'Async Online Eval' },
       };
 
-      // Adjust bottom row y if multiple agents are present in this session
       const maxAgentBottom = agentIds.length > 0 ? Math.max(...agentIds.map((id) => agentY[id] + 65)) : 100;
       const bottomY = Math.max(220, maxAgentBottom + 45);
       for (const id of ['node-stock-subagents', 'node-calculator-mcp', 'node-genai-guardrails', 'node-genai-eval']) {
@@ -705,6 +1120,9 @@
 
       const edgePaths = {
         'edge-client-cm': 'M 145 145 L 200 145',
+        'edge-client-gw': 'M 80 110 L 80 8 L 800 8 L 800 105',
+        'edge-client-gr': `M 80 180 L 80 ${bottomY + 31} L 680 ${bottomY + 31}`,
+        'edge-cm-gw': 'M 275 110 L 275 14 L 800 14 L 800 105',
         'edge-cm-gr': `M 275 180 L 275 ${bottomY + 31} L 680 ${bottomY + 31}`,
         'edge-cm-tenant': `M 350 135 L 390 135 L 390 ${(agentY['node-tenant-agent'] ?? 35) + 32} L 425 ${(agentY['node-tenant-agent'] ?? 35) + 32}`,
         'edge-cm-polish': `M 350 145 L 390 145 L 390 ${(agentY['node-polish-agent'] ?? 35) + 32} L 425 ${(agentY['node-polish-agent'] ?? 35) + 32}`,
@@ -727,33 +1145,19 @@
       const totalH = bottomY + 90;
       svg.setAttribute('viewBox', `0 0 1180 ${totalH}`);
       svg.setAttribute('height', String(totalH));
-
-      let html = `
-        <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
-          </marker>
-        </defs>
-      `;
-
+      let html = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" /></marker></defs>`;
+      const dashedEdges = new Set(['edge-client-gw', 'edge-client-gr', 'edge-cm-gw']);
       for (const edgeId of usedEdges) {
         if (edgePaths[edgeId]) {
-          html += `<path id="${edgeId}" class="flow-edge" d="${edgePaths[edgeId]}" marker-end="url(#arrow)" />`;
+          const cls = dashedEdges.has(edgeId) ? 'flow-edge dashed' : 'flow-edge';
+          html += `<path id="${edgeId}" class="${cls}" d="${edgePaths[edgeId]}" marker-end="url(#arrow)" />`;
         }
       }
-
       for (const nodeId of usedNodes) {
         const n = nodeDefs[nodeId];
         if (!n) continue;
-        html += `
-          <g id="${nodeId}" class="flow-node" transform="translate(${n.x}, ${n.y})">
-            <rect width="${n.w}" height="${n.h}" rx="10" />
-            <text x="${n.w / 2}" y="${Math.round(n.h * 0.42)}" text-anchor="middle">${n.title}</text>
-            <text x="${n.w / 2}" y="${Math.round(n.h * 0.68)}" text-anchor="middle" style="font-size:10px;fill:#64748b;">${n.sub}</text>
-          </g>
-        `;
+        html += `<g id="${nodeId}" class="flow-node" transform="translate(${n.x}, ${n.y})"><rect width="${n.w}" height="${n.h}" rx="10" /><text x="${n.w / 2}" y="${Math.round(n.h * 0.42)}" text-anchor="middle">${n.title}</text><text x="${n.w / 2}" y="${Math.round(n.h * 0.68)}" text-anchor="middle" style="font-size:10px;fill:#64748b;">${n.sub}</text></g>`;
       }
-
       svg.innerHTML = html;
     }
 
@@ -762,13 +1166,8 @@
       svg.setAttribute('viewBox', '0 0 1180 420');
       svg.setAttribute('height', '400');
       svg.innerHTML = `
-        <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
-          </marker>
-        </defs>
-
-        <!-- Edges -->
+        <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" /></marker></defs>
+        <path id="edge-client-gw" class="flow-edge dashed" d="M 80 110 L 80 8 L 800 8 L 800 105" marker-end="url(#arrow)" />
         <path id="edge-client-cm" class="flow-edge" d="M 145 145 L 200 145" marker-end="url(#arrow)" />
         <path id="edge-cm-gr" class="flow-edge" d="M 275 180 L 275 340 L 425 340" marker-end="url(#arrow)" />
         <path id="edge-cm-tenant" class="flow-edge" d="M 350 120 L 390 120 L 390 50 L 425 50" marker-end="url(#arrow)" />
@@ -786,79 +1185,18 @@
         <path id="edge-stock-gw" class="flow-edge" d="M 615 295 L 680 295 L 680 170 L 710 170" marker-end="url(#arrow)" />
         <path id="edge-gw-px" class="flow-edge" d="M 890 145 L 950 145" marker-end="url(#arrow)" />
         <path id="edge-gw-ev" class="flow-edge" d="M 800 185 L 800 385 L 950 385" marker-end="url(#arrow)" />
-
-        <!-- Nodes -->
-        <g id="node-client" class="flow-node" transform="translate(15, 110)">
-          <rect width="130" height="70" rx="10" />
-          <text x="65" y="30" text-anchor="middle">Channel / App</text>
-          <text x="65" y="48" text-anchor="middle" style="font-size:10px;fill:#64748b;">Web / CLI (:3000)</text>
-        </g>
-
-        <g id="node-genai-cm" class="flow-node" transform="translate(200, 110)">
-          <rect width="150" height="70" rx="10" />
-          <text x="75" y="30" text-anchor="middle">genai-cm (:4004)</text>
-          <text x="75" y="48" text-anchor="middle" style="font-size:10px;fill:#64748b;">Session + Router</text>
-        </g>
-
-        <g id="node-tenant-agent" class="flow-node" transform="translate(425, 18)">
-          <rect width="190" height="65" rx="10" />
-          <text x="95" y="28" text-anchor="middle">tenant-agent (:4005)</text>
-          <text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">support / coding / general</text>
-        </g>
-
-        <g id="node-polish-agent" class="flow-node" transform="translate(425, 100)">
-          <rect width="190" height="65" rx="10" />
-          <text x="95" y="28" text-anchor="middle">polish-agent (:4010)</text>
-          <text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">Article Polish + Style</text>
-        </g>
-
-        <g id="node-calculator-agent" class="flow-node" transform="translate(425, 182)">
-          <rect width="190" height="65" rx="10" />
-          <text x="95" y="28" text-anchor="middle">calculator-agent (:4011)</text>
-          <text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">Math Agent (uses MCP)</text>
-        </g>
-
-        <g id="node-stock-advisor" class="flow-node" transform="translate(425, 264)">
-          <rect width="190" height="65" rx="10" />
-          <text x="95" y="28" text-anchor="middle">stock-advisor (:4012)</text>
-          <text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">Primary Stock Agent</text>
-        </g>
-
-        <g id="node-stock-subagents" class="flow-node" transform="translate(405, 355)">
-          <rect width="230" height="62" rx="10" />
-          <text x="115" y="26" text-anchor="middle">3 Stock Sub-Agents</text>
-          <text x="115" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">Tech(:4013) + Fund(:4014) + Score(:4015)</text>
-        </g>
-
-        <g id="node-calculator-mcp" class="flow-node" transform="translate(170, 355)">
-          <rect width="180" height="62" rx="10" />
-          <text x="90" y="26" text-anchor="middle">calculator-mcp (:4020)</text>
-          <text x="90" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">MCP Tool Server</text>
-        </g>
-
-        <g id="node-genai-guardrails" class="flow-node" transform="translate(680, 355)">
-          <rect width="210" height="62" rx="10" />
-          <text x="105" y="26" text-anchor="middle">genai-guardrails (:4001)</text>
-          <text x="105" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">L1 Rules + L2 llm_judge</text>
-        </g>
-
-        <g id="node-genai-gateway" class="flow-node" transform="translate(710, 105)">
-          <rect width="180" height="80" rx="10" />
-          <text x="90" y="34" text-anchor="middle">genai-gateway (:4000)</text>
-          <text x="90" y="54" text-anchor="middle" style="font-size:10px;fill:#64748b;">Rate Limit + Routing</text>
-        </g>
-
-        <g id="node-genai-llm-proxy" class="flow-node" transform="translate(950, 105)">
-          <rect width="190" height="80" rx="10" />
-          <text x="95" y="34" text-anchor="middle">genai-llm-proxy (:4002)</text>
-          <text x="95" y="54" text-anchor="middle" style="font-size:10px;fill:#64748b;">Ollama / OpenAI / Mock</text>
-        </g>
-
-        <g id="node-genai-eval" class="flow-node" transform="translate(950, 355)">
-          <rect width="190" height="62" rx="10" />
-          <text x="95" y="26" text-anchor="middle">genai-eval (:4003)</text>
-          <text x="95" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">Async Online Eval</text>
-        </g>
+        <g id="node-client" class="flow-node" transform="translate(15, 110)"><rect width="130" height="70" rx="10" /><text x="65" y="30" text-anchor="middle">Channel / App</text><text x="65" y="48" text-anchor="middle" style="font-size:10px;fill:#64748b;">Web / CLI (:3000)</text></g>
+        <g id="node-genai-cm" class="flow-node" transform="translate(200, 110)"><rect width="150" height="70" rx="10" /><text x="75" y="30" text-anchor="middle">genai-cm (:4004)</text><text x="75" y="48" text-anchor="middle" style="font-size:10px;fill:#64748b;">Session + Router</text></g>
+        <g id="node-tenant-agent" class="flow-node" transform="translate(425, 18)"><rect width="190" height="65" rx="10" /><text x="95" y="28" text-anchor="middle">tenant-agent (:4005)</text><text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">support / coding / general</text></g>
+        <g id="node-polish-agent" class="flow-node" transform="translate(425, 100)"><rect width="190" height="65" rx="10" /><text x="95" y="28" text-anchor="middle">polish-agent (:4010)</text><text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">Article Polish + Style</text></g>
+        <g id="node-calculator-agent" class="flow-node" transform="translate(425, 182)"><rect width="190" height="65" rx="10" /><text x="95" y="28" text-anchor="middle">calculator-agent (:4011)</text><text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">Math Agent (uses MCP)</text></g>
+        <g id="node-stock-advisor" class="flow-node" transform="translate(425, 264)"><rect width="190" height="65" rx="10" /><text x="95" y="28" text-anchor="middle">stock-advisor (:4012)</text><text x="95" y="46" text-anchor="middle" style="font-size:10px;fill:#64748b;">Primary Stock Agent</text></g>
+        <g id="node-stock-subagents" class="flow-node" transform="translate(405, 355)"><rect width="230" height="62" rx="10" /><text x="115" y="26" text-anchor="middle">3 Stock Sub-Agents</text><text x="115" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">Tech(:4013) + Fund(:4014) + Score(:4015)</text></g>
+        <g id="node-calculator-mcp" class="flow-node" transform="translate(170, 355)"><rect width="180" height="62" rx="10" /><text x="90" y="26" text-anchor="middle">calculator-mcp (:4020)</text><text x="90" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">MCP Tool Server</text></g>
+        <g id="node-genai-guardrails" class="flow-node" transform="translate(680, 355)"><rect width="210" height="62" rx="10" /><text x="105" y="26" text-anchor="middle">genai-guardrails (:4001)</text><text x="105" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">L1 Rules + L2 llm_judge</text></g>
+        <g id="node-genai-gateway" class="flow-node" transform="translate(710, 105)"><rect width="180" height="80" rx="10" /><text x="90" y="34" text-anchor="middle">genai-gateway (:4000)</text><text x="90" y="54" text-anchor="middle" style="font-size:10px;fill:#64748b;">FinOps + Hybrid Gate</text></g>
+        <g id="node-genai-llm-proxy" class="flow-node" transform="translate(950, 105)"><rect width="190" height="80" rx="10" /><text x="95" y="34" text-anchor="middle">genai-llm-proxy (:4002)</text><text x="95" y="54" text-anchor="middle" style="font-size:10px;fill:#64748b;">Ollama / OpenAI / Mock</text></g>
+        <g id="node-genai-eval" class="flow-node" transform="translate(950, 355)"><rect width="190" height="62" rx="10" /><text x="95" y="26" text-anchor="middle">genai-eval (:4003)</text><text x="95" y="44" text-anchor="middle" style="font-size:10px;fill:#64748b;">Async Online Eval</text></g>
       `;
     }
 
@@ -869,26 +1207,16 @@
       const blockedAtAgent = spans.some((s) => s.attributes?.['guardrail.blocked']) || (!blockedAtCm && (turn.guardrailDecisions || []).includes('block'));
       const blockReasonText = (turn.guardrailReasons || []).join('; ') || 'Guardrail policy violation';
 
-      const steps = [
-        { nodeId: 'node-client', edgeId: null, label: `Client (${turn.channel || 'api'}) sends prompt: "${turn.prompt || '(blocked before LLM)'}"` },
-      ];
-
+      const steps = [{ nodeId: 'node-client', edgeId: null, label: `Client (${turn.channel || 'api'}) sends prompt: "${turn.prompt || '(blocked before LLM)'}"` }];
       if (has('genai-cm')) {
-        steps.push({
-          nodeId: 'node-genai-cm',
-          edgeId: 'edge-client-cm',
-          label: `genai-cm: session lookup & intent routing (→ ${turn.routedAgent || 'direct'})`,
-        });
+        steps.push({ nodeId: 'node-genai-cm', edgeId: 'edge-client-cm', label: `genai-cm: session lookup & intent routing (→ ${turn.routedAgent || 'direct'})` });
       }
-
       if (has('genai-guardrails') && has('genai-cm')) {
         steps.push({
           nodeId: 'node-genai-guardrails',
           edgeId: 'edge-cm-gr',
           blocked: blockedAtCm,
-          label: blockedAtCm
-            ? `genai-guardrails: BLOCKED at CM inbound check (403) — ${blockReasonText}`
-            : 'genai-guardrails: CM inbound check passed',
+          label: blockedAtCm ? `genai-guardrails: BLOCKED at CM inbound check (403) — ${blockReasonText}` : 'genai-guardrails: CM inbound check passed',
         });
         if (blockedAtCm) return steps;
       }
@@ -897,122 +1225,62 @@
       const isPolish = turn.routedAgent === 'polish-agent';
       const isStock = turn.routedAgent === 'stock-advisor-agent';
       const isDirectSub = turn.routedAgent === 'stock-technical-agent' || turn.routedAgent === 'stock-fundamental-agent';
-      const agentNode = isCalc
-        ? 'node-calculator-agent'
-        : isPolish
-          ? 'node-polish-agent'
-          : isStock
-            ? 'node-stock-advisor'
-            : isDirectSub
-              ? 'node-stock-subagents'
-              : 'node-tenant-agent';
-      const cmToAgentEdge = isCalc
-        ? 'edge-cm-calc'
-        : isPolish
-          ? 'edge-cm-polish'
-          : isStock
-            ? 'edge-cm-stock'
-            : isDirectSub
-              ? 'edge-cm-sub'
-              : 'edge-cm-tenant';
-      const agentToGwEdge = isCalc
-        ? 'edge-calc-gw'
-        : isPolish
-          ? 'edge-polish-gw'
-          : isStock
-            ? 'edge-stock-gw'
-            : isDirectSub
-              ? 'edge-sub-gw'
-              : 'edge-tenant-gw';
+      const agentNode = isCalc ? 'node-calculator-agent' : isPolish ? 'node-polish-agent' : isStock ? 'node-stock-advisor' : isDirectSub ? 'node-stock-subagents' : 'node-tenant-agent';
+      const cmToAgentEdge = isCalc ? 'edge-cm-calc' : isPolish ? 'edge-cm-polish' : isStock ? 'edge-cm-stock' : isDirectSub ? 'edge-cm-sub' : 'edge-cm-tenant';
+      const agentToGwEdge = isCalc ? 'edge-calc-gw' : isPolish ? 'edge-polish-gw' : isStock ? 'edge-stock-gw' : isDirectSub ? 'edge-sub-gw' : 'edge-tenant-gw';
 
       if (turn.routedAgent) {
         steps.push({
           nodeId: agentNode,
           edgeId: cmToAgentEdge,
-          label: isCalc
-            ? 'agents/calculator-agent (:4011): parsing expression'
-            : isPolish
-              ? 'agents/polish-agent (:4010): article polish workflow'
-              : isStock
-                ? 'agents/stock-advisor-agent (:4012): Primary Agent orchestrating 3 sub-agents'
-                : isDirectSub
-                  ? `Direct Sub-Agent (${turn.routedAgent}): standalone analysis`
-                  : `agents/tenant-agent (:4005, ${turn.routedAgent}): RAG=${turn.ragHits}, tools=${turn.toolCalls}`,
+          label: isCalc ? 'agents/calculator-agent (:4011): parsing expression'
+            : isPolish ? 'agents/polish-agent (:4010): article polish workflow'
+            : isStock ? 'agents/stock-advisor-agent (:4012): Primary Agent orchestrating 3 sub-agents'
+            : isDirectSub ? `Direct Sub-Agent (${turn.routedAgent}): standalone analysis`
+            : `agents/tenant-agent (:4005, ${turn.routedAgent}): RAG=${turn.ragHits}, tools=${turn.toolCalls}`,
         });
       }
-
       if (isStock && has('genai-gateway')) {
-        steps.push({
-          nodeId: 'node-stock-subagents',
-          edgeId: 'edge-stock-sub',
-          label: 'Sub-Agents: stock-technical (:4013) + stock-fundamental (:4014) → stock-scoring (:4015)',
-        });
-        steps.push({
-          nodeId: 'node-genai-guardrails',
-          edgeId: 'edge-sub-gr',
-          label: 'Sub-Agents (×3): Caller-invoked Input & Output Guardrails',
-        });
-        steps.push({
-          nodeId: 'node-genai-gateway',
-          edgeId: 'edge-sub-gw',
-          label: 'Sub-Agents (×3): Portkey-style Gateway + Rate Limit',
-        });
-        steps.push({
-          nodeId: 'node-genai-llm-proxy',
-          edgeId: 'edge-gw-px',
-          label: `Sub-Agents (×3): LLM Proxy (${turn.model || 'model'})`,
-        });
-        steps.push({
-          nodeId: 'node-genai-eval',
-          edgeId: 'edge-gw-ev',
-          label: 'Sub-Agents (×3): 3× Async Online Eval scored',
-        });
+        steps.push({ nodeId: 'node-stock-subagents', edgeId: 'edge-stock-sub', label: 'Sub-Agents: stock-technical (:4013) + stock-fundamental (:4014) → stock-scoring (:4015)' });
+        steps.push({ nodeId: 'node-genai-guardrails', edgeId: 'edge-sub-gr', label: 'Sub-Agents (×3): Caller-invoked Input & Output Guardrails' });
+        steps.push({ nodeId: 'node-genai-gateway', edgeId: 'edge-sub-gw', label: 'Sub-Agents (×3): Gateway FinOps + Hybrid Guardrail Gate' });
+        steps.push({ nodeId: 'node-genai-llm-proxy', edgeId: 'edge-gw-px', label: `Sub-Agents (×3): LLM Proxy (${turn.model || 'model'})` });
+        steps.push({ nodeId: 'node-genai-eval', edgeId: 'edge-gw-ev', label: 'Sub-Agents (×3): 3× Async Online Eval scored' });
       }
-
       if (isCalc && has('genai-gateway')) {
-        steps.push({
-          nodeId: 'node-calculator-mcp',
-          edgeId: 'edge-calc-mcp',
-          label: 'mcps/calculator-mcp (:4020): executed MCP tool "calculate"',
-        });
+        steps.push({ nodeId: 'node-calculator-mcp', edgeId: 'edge-calc-mcp', label: 'mcps/calculator-mcp (:4020): executed MCP tool "calculate"' });
       }
-
       if (has('genai-guardrails') && turn.routedAgent) {
         steps.push({
           nodeId: 'node-genai-guardrails',
           edgeId: isDirectSub ? 'edge-sub-gr' : 'edge-agent-gr',
           blocked: blockedAtAgent,
-          label: blockedAtAgent
-            ? `genai-guardrails: BLOCKED by app/baseline rule (403) — ${blockReasonText}`
-            : `genai-guardrails: Caller-invoked input/output check (${turn.guardrailDecisions.join(', ') || 'allow'})`,
+          label: blockedAtAgent ? `genai-guardrails: BLOCKED by app/baseline rule (403) — ${blockReasonText}` : `genai-guardrails: Caller-invoked input/output check (${turn.guardrailDecisions.join(', ') || 'allow'})`,
         });
         if (blockedAtAgent) return steps;
       }
-
+      if (has('genai-guardrails') && !has('genai-cm') && !turn.routedAgent) {
+        steps.push({
+          nodeId: 'node-genai-guardrails',
+          edgeId: 'edge-client-gr',
+          blocked: blockedAtAgent,
+          label: blockedAtAgent ? `genai-guardrails: BLOCKED direct caller (403) — ${blockReasonText}` : 'genai-guardrails: Direct caller input/output check passed',
+        });
+        if (blockedAtAgent) return steps;
+      }
       if (has('genai-gateway')) {
         steps.push({
           nodeId: 'node-genai-gateway',
-          edgeId: turn.routedAgent ? agentToGwEdge : null,
-          label: 'genai-gateway: multi-tenant headers, rate limit & routing (no content inspection)',
+          edgeId: turn.routedAgent ? agentToGwEdge : (has('genai-cm') ? 'edge-cm-gw' : 'edge-client-gw'),
+          label: 'genai-gateway: FinOps quota, rate limit & Hybrid Guardrail gate',
         });
       }
-
       if (has('genai-llm-proxy')) {
-        steps.push({
-          nodeId: 'node-genai-llm-proxy',
-          edgeId: 'edge-gw-px',
-          label: `genai-llm-proxy: invoked ${turn.model || 'model'} (${turn.durationMs} ms)`,
-        });
+        steps.push({ nodeId: 'node-genai-llm-proxy', edgeId: 'edge-gw-px', label: `genai-llm-proxy: invoked ${turn.model || 'model'} (${turn.durationMs} ms)` });
       }
-
       if (has('genai-eval')) {
-        steps.push({
-          nodeId: 'node-genai-eval',
-          edgeId: 'edge-gw-ev',
-          label: 'genai-eval: async Online Eval scored response',
-        });
+        steps.push({ nodeId: 'node-genai-eval', edgeId: 'edge-gw-ev', label: 'genai-eval: async Online Eval scored response' });
       }
-
       return steps;
     }
 
@@ -1031,35 +1299,25 @@
       const statusEl = document.getElementById('flowStatus');
       const logEl = document.getElementById('flowLog');
       const turnSelect = document.getElementById('flowTurnSelect');
-
       if (!sessionId) {
         statusEl.textContent = 'Please enter a sessionId first!';
         logEl.innerHTML = '<span class="badge err">Session ID is required to animate the flow.</span>';
         return;
       }
-
       statusEl.textContent = `Loading session "${sessionId}"...`;
       const res = await fetch(`/v1/console/sessions/${encodeURIComponent(sessionId)}`).then((r) => r.json());
       const turns = res.turns || [];
-
       if (turns.length === 0) {
         statusEl.textContent = `No turns found for sessionId "${sessionId}".`;
         logEl.innerHTML = '<span class="badge warn">No recorded turns for this sessionId.</span>';
         return;
       }
-
       const prevChoice = turnSelect.value;
       turnSelect.innerHTML = '<option value="all">All Turns (' + turns.length + ')</option>' +
         turns.map((t) => `<option value="${t.turnNumber}">Turn #${t.turnNumber} (${t.routedAgent || 'direct'})</option>`).join('');
-      if (prevChoice && [...turnSelect.options].some((o) => o.value === prevChoice)) {
-        turnSelect.value = prevChoice;
-      }
+      if (prevChoice && [...turnSelect.options].some((o) => o.value === prevChoice)) turnSelect.value = prevChoice;
 
-      const selectedTurns = turnSelect.value === 'all'
-        ? turns
-        : turns.filter((t) => String(t.turnNumber) === turnSelect.value);
-
-      // Render ONLY the components relevant to this session (all selected turns)
+      const selectedTurns = turnSelect.value === 'all' ? turns : turns.filter((t) => String(t.turnNumber) === turnSelect.value);
       renderSessionArchitectureSvg(selectedTurns);
 
       const allItems = [];
@@ -1067,7 +1325,6 @@
         allItems.push({ isHeader: true, text: `--- Turn #${t.turnNumber} (traceId: ${t.traceId}) ---` });
         allItems.push(...buildTurnSteps(t));
       }
-
       logEl.innerHTML = '';
       statusEl.textContent = `Animating ${selectedTurns.length} turn(s) for "${sessionId}"...`;
 
@@ -1078,109 +1335,155 @@
 
       function nextStep(singleStep = false) {
         if (flowPaused && !singleStep) return;
-
-        if (prevNode) {
-          document.getElementById(prevNode)?.classList.remove('active');
-          document.getElementById(prevNode)?.classList.add('visited');
-        }
-        if (prevEdge) {
-          document.getElementById(prevEdge)?.classList.remove('active');
-          document.getElementById(prevEdge)?.classList.add('visited');
-        }
-
+        if (prevNode) { document.getElementById(prevNode)?.classList.remove('active'); document.getElementById(prevNode)?.classList.add('visited'); }
+        if (prevEdge) { document.getElementById(prevEdge)?.classList.remove('active'); document.getElementById(prevEdge)?.classList.add('visited'); }
         if (idx >= allItems.length) {
-          pauseBtn.disabled = true;
-          stepBtn.disabled = true;
-          flowAdvanceFn = null;
+          pauseBtn.disabled = true; stepBtn.disabled = true; flowAdvanceFn = null;
           statusEl.textContent = `Animation complete for "${sessionId}" (${turns.length} total turns).`;
           return;
         }
-
         const item = allItems[idx++];
         if (item.isHeader) {
-          resetFlowVisuals();
-          prevNode = null;
-          prevEdge = null;
+          resetFlowVisuals(); prevNode = null; prevEdge = null;
           const hdr = document.createElement('div');
-          hdr.className = 'mono';
-          hdr.style.margin = '10px 0 6px 0';
-          hdr.style.color = '#93c5fd';
-          hdr.textContent = item.text;
-          logEl.appendChild(hdr);
-          if (!flowPaused) {
-            flowTimer = setTimeout(() => nextStep(false), 450);
-          } else if (singleStep) {
-            nextStep(true);
-          }
+          hdr.className = 'mono'; hdr.style.margin = '10px 0 6px 0'; hdr.style.color = 'var(--accent)';
+          hdr.textContent = item.text; logEl.appendChild(hdr);
+          if (!flowPaused) flowTimer = setTimeout(() => nextStep(false), 450);
+          else if (singleStep) nextStep(true);
           return;
         }
-
-        if (item.edgeId) {
-          const edgeEl = document.getElementById(item.edgeId);
-          edgeEl?.classList.remove('visited');
-          edgeEl?.classList.add(item.blocked ? 'blocked' : 'active');
-        }
-        const nodeEl = document.getElementById(item.nodeId);
-        nodeEl?.classList.remove('visited');
-        nodeEl?.classList.add(item.blocked ? 'blocked' : 'active');
-
+        if (item.edgeId) { const e = document.getElementById(item.edgeId); e?.classList.remove('visited'); e?.classList.add(item.blocked ? 'blocked' : 'active'); }
+        const n = document.getElementById(item.nodeId); n?.classList.remove('visited'); n?.classList.add(item.blocked ? 'blocked' : 'active');
         const line = document.createElement('div');
-        line.style.marginBottom = '4px';
-        line.style.fontSize = '12px';
+        line.style.marginBottom = '4px'; line.style.fontSize = '12px';
         line.innerHTML = `<span class="badge ${item.blocked ? 'err' : 'ok'}">${item.blocked ? 'BLOCK' : 'STEP'}</span> ${item.label}`;
         logEl.appendChild(line);
-
         prevNode = item.blocked ? null : item.nodeId;
         prevEdge = item.blocked ? null : item.edgeId;
-        if (!flowPaused) {
-          flowTimer = setTimeout(() => nextStep(false), 750);
-        }
+        if (!flowPaused) flowTimer = setTimeout(() => nextStep(false), 750);
       }
-
       flowAdvanceFn = nextStep;
       nextStep();
     }
-
     renderFullArchitectureSvg();
 
+    /* Traces & Proportional Waterfall */
+    const SVC_COLORS = {
+      'genai-gateway': '#2563eb',
+      'genai-guardrails': '#d97706',
+      'genai-llm-proxy': '#7c3aed',
+      'genai-eval': '#10b981',
+      'genai-cm': '#0284c7',
+      'genai-registry': '#ec4899',
+    };
+    let tracesCache = [];
+    let selectedTraceId = null;
+
     async function loadTraces() {
-      const res = await fetch('/v1/console/traces?limit=25').then((r) => r.json());
+      const res = await fetch('/v1/console/traces?limit=30').then((r) => r.json());
+      tracesCache = res.data || [];
+      renderTracesTable();
+    }
+
+    function renderTracesTable() {
+      const q = (document.getElementById('traceFilterInput')?.value || '').trim().toLowerCase();
+      const filtered = q
+        ? tracesCache.filter((t) => t.traceId.toLowerCase().includes(q) || (t.services || '').toLowerCase().includes(q))
+        : tracesCache;
+      document.getElementById('tracesCountLabel').textContent = `${filtered.length} of ${tracesCache.length} traces`;
+
       const body = document.getElementById('tracesBody');
-      body.innerHTML = (res.data || []).map((t) => `
-        <tr class="clickable" onclick="loadTraceDetail('${t.traceId}')">
-          <td class="mono">${t.traceId.slice(0, 12)}...</td>
-          <td>${t.services}</td>
-          <td>${t.spanCount}</td>
-          <td>${t.maxDurationMs}</td>
-          <td><span class="badge ${t.hasError ? 'err' : 'ok'}">${t.hasError ? 'ERR' : 'OK'}</span></td>
-        </tr>
-      `).join('') || '<tr><td colspan="5" class="subtitle">No traces yet. Send a chat message first.</td></tr>';
+      body.innerHTML = filtered.map((t) => {
+        const svcList = String(t.services || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const shownSvcs = svcList.slice(0, 2).map((s) => `<span class="badge">${s.replace('genai-', '')}</span>`).join(' ');
+        const extra = svcList.length > 2 ? ` <span class="badge">+${svcList.length - 2}</span>` : '';
+        return `
+          <tr class="clickable ${selectedTraceId === t.traceId ? 'selected-row' : ''}" onclick="loadTraceDetail('${t.traceId}')">
+            <td><div class="mono" style="font-weight:600;">${t.traceId.slice(0, 12)}...</div><div class="subtitle">${timeAgo(t.lastSeen)}</div></td>
+            <td>${shownSvcs}${extra}</td>
+            <td>${t.spanCount}</td>
+            <td class="mono">${t.maxDurationMs}</td>
+            <td><span class="badge ${t.hasError ? 'err' : 'ok'}"><span class="dot ${t.hasError ? 'err' : 'ok'}"></span>${t.hasError ? 'Error' : 'OK'}</span></td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="5" class="subtitle">No matching traces.</td></tr>';
+    }
+
+    function copySelectedTraceId() {
+      if (selectedTraceId && navigator.clipboard) {
+        navigator.clipboard.writeText(selectedTraceId);
+        document.getElementById('copyTraceBtn').textContent = 'Copied!';
+        setTimeout(() => { document.getElementById('copyTraceBtn').textContent = 'Copy ID'; }, 1200);
+      }
     }
 
     async function loadTraceDetail(traceId) {
+      selectedTraceId = traceId;
+      renderTracesTable();
+      document.getElementById('wfTraceIdLabel').textContent = traceId;
+      document.getElementById('copyTraceBtn').style.display = 'inline-flex';
+
       const res = await fetch(`/v1/console/traces/${traceId}`).then((r) => r.json());
-      const el = document.getElementById('traceDetail');
-      el.innerHTML = `<div class="mono" style="margin-bottom:10px;">Trace ID: ${res.traceId}</div>` +
-        (res.spans || []).map((s) => `
-          <div class="span-item">
-            <div class="row" style="justify-content:space-between;margin-bottom:4px;">
-              <strong>[${s.serviceName}] ${s.spanName}</strong>
-              <span class="mono">${s.durationMs} ms</span>
+      const spans = res.spans || [];
+      if (spans.length === 0) {
+        document.getElementById('traceDetail').innerHTML = '<div class="subtitle">No spans recorded.</div>';
+        return;
+      }
+
+      const minStart = Math.min(...spans.map((s) => s.startTimeMs));
+      const maxEnd = Math.max(...spans.map((s) => s.startTimeMs + (s.durationMs || 0)));
+      const totalDuration = Math.max(0.1, Number((maxEnd - minStart).toFixed(2)));
+      const uniqueSvcs = [...new Set(spans.map((s) => s.serviceName))];
+      const errCount = spans.filter((s) => s.statusCode === 2).length;
+
+      const kpis = `
+        <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;">
+          <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Duration</div><div class="kpi-value" style="font-size:17px;">${totalDuration} ms</div></div>
+          <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Spans</div><div class="kpi-value" style="font-size:17px;">${spans.length}</div></div>
+          <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Services</div><div class="kpi-value" style="font-size:17px;">${uniqueSvcs.length}</div></div>
+          <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Errors</div><div class="kpi-value" style="font-size:17px;">${errCount}</div></div>
+        </div>
+      `;
+
+      const legend = `<div class="row" style="margin-bottom:10px;">` +
+        uniqueSvcs.map((svc) => `<span class="badge"><span class="dot" style="background:${SVC_COLORS[svc] || '#64748b'}"></span>${svc}</span>`).join('') +
+        `</div>`;
+
+      const ruler = `<div class="wf-ruler"><span>Span</span><span>0 ms · ${(totalDuration * 0.25).toFixed(1)} ms · ${(totalDuration * 0.5).toFixed(1)} ms · ${(totalDuration * 0.75).toFixed(1)} ms · ${totalDuration} ms</span></div>`;
+
+      const rows = spans.map((s, idx) => {
+        const offsetPct = Math.min(98, Math.max(0, ((s.startTimeMs - minStart) / totalDuration) * 100));
+        const widthPct = Math.min(100 - offsetPct, Math.max(1.5, ((s.durationMs || 0.1) / totalDuration) * 100));
+        const color = SVC_COLORS[s.serviceName] || '#64748b';
+        return `
+          <div>
+            <div class="wf-row" onclick="document.getElementById('wf-attr-${idx}').classList.toggle('open')">
+              <div class="wf-label" title="[${s.serviceName}] ${s.spanName}">
+                <span class="dot" style="background:${color}"></span>
+                <span class="subtitle">${s.serviceName.replace('genai-', '')}</span>
+                <strong class="mono" style="font-size:11px;">${s.spanName}</strong>
+              </div>
+              <div class="wf-track">
+                <div class="wf-bar" style="left:${offsetPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;background:${color};"></div>
+                <span class="wf-dur">${s.durationMs} ms</span>
+              </div>
             </div>
-            <pre>${JSON.stringify(s.attributes, null, 2)}</pre>
+            <div id="wf-attr-${idx}" class="wf-attrs"><pre>${JSON.stringify(s.attributes, null, 2)}</pre></div>
           </div>
-        `).join('');
+        `;
+      }).join('');
+
+      document.getElementById('traceDetail').innerHTML = kpis + legend + ruler + rows +
+        '<div class="subtitle" style="margin-top:8px;">Click any span row to inspect its OpenTelemetry attributes.</div>';
     }
 
+    /* Guardrails Studio */
     async function loadTemplates() {
       const res = await fetch('/v1/guardrails/templates?includeBaseline=true').then((r) => r.json());
       const sel = document.getElementById('tplSelect');
-      sel.innerHTML = (res.data || []).map((t) =>
-        `<option value="${t.name}">${t.name}${t.mandatory ? ' (mandatory baseline)' : ''}</option>`
-      ).join('');
+      sel.innerHTML = (res.data || []).map((t) => `<option value="${t.name}">${t.name}${t.mandatory ? ' (mandatory baseline)' : ''}</option>`).join('');
       await loadTemplateDetail();
     }
-
     async function loadTemplateDetail() {
       const name = document.getElementById('tplSelect').value;
       if (!name) return;
@@ -1188,34 +1491,27 @@
       document.getElementById('tplEditor').value = JSON.stringify(data, null, 2);
       document.getElementById('tplStatus').textContent = '';
     }
-
     async function saveTemplateDetail() {
       const name = document.getElementById('tplSelect').value;
       const status = document.getElementById('tplStatus');
       try {
         const parsed = JSON.parse(document.getElementById('tplEditor').value);
         const res = await fetch(`/v1/guardrails/templates/${name}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(parsed),
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parsed),
         });
         status.textContent = res.ok ? 'Saved!' : 'Save failed';
-      } catch (err) {
-        status.textContent = 'Invalid JSON: ' + err.message;
-      }
+      } catch (err) { status.textContent = 'Invalid JSON: ' + err.message; }
     }
-
     async function testGuardrail() {
       const text = document.getElementById('grTestInput').value;
       const template = document.getElementById('tplSelect').value || 'default';
       const res = await fetch('/v1/guardrails/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, direction: 'input', guardrails: { template } }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, direction: 'input', guardrails: { template } }),
       }).then((r) => r.json());
       document.getElementById('grTestResult').textContent = JSON.stringify(res, null, 2);
     }
 
+    /* Eval Studio */
     async function loadDatasets() {
       const [dsRes, modelsRes, evalCfg] = await Promise.all([
         fetch('/v1/eval/datasets').then((r) => r.json()),
@@ -1233,166 +1529,128 @@
       document.getElementById('evalJudgeEnabledCheck').checked = Boolean(evalCfg.llmJudgeEnabled);
       await loadDatasetDetail();
     }
-
     async function saveEvalJudgeConfig() {
       const llmJudgeEnabled = document.getElementById('evalJudgeEnabledCheck').checked;
       const llmJudgeModel = document.getElementById('evalJudgeModelSelect').value;
       const res = await fetch('/v1/eval/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ llmJudgeEnabled, llmJudgeModel }),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ llmJudgeEnabled, llmJudgeModel }),
       });
-      document.getElementById('evalJudgeStatus').textContent = res.ok
-        ? `Saved (${llmJudgeEnabled ? 'ON: ' + llmJudgeModel : 'OFF'})`
-        : 'Save failed';
+      document.getElementById('evalJudgeStatus').textContent = res.ok ? `Saved (${llmJudgeEnabled ? 'ON: ' + llmJudgeModel : 'OFF'})` : 'Save failed';
     }
-
     async function loadDatasetDetail() {
       const name = document.getElementById('dsSelect').value;
       if (!name) return;
       const data = await fetch(`/v1/eval/datasets/${name}`).then((r) => r.json());
       document.getElementById('dsEditor').value = JSON.stringify(data, null, 2);
     }
-
     async function saveDatasetDetail() {
       const name = document.getElementById('dsSelect').value;
       const status = document.getElementById('dsStatus');
       try {
         const parsed = JSON.parse(document.getElementById('dsEditor').value);
         const res = await fetch(`/v1/eval/datasets/${name}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(parsed),
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parsed),
         });
         status.textContent = res.ok ? 'Dataset saved!' : 'Save failed';
-      } catch (err) {
-        status.textContent = 'Invalid JSON: ' + err.message;
-      }
+      } catch (err) { status.textContent = 'Invalid JSON: ' + err.message; }
     }
-
     async function runOfflineEval() {
       const dataset = document.getElementById('dsSelect').value;
       const model = document.getElementById('evalModelSelect').value || 'mock/demo';
       const useLlmJudge = document.getElementById('evalJudgeEnabledCheck').checked;
       const judgeModel = document.getElementById('evalJudgeModelSelect').value;
-      document.getElementById('dsStatus').textContent = useLlmJudge
-        ? `Running offline eval with Judge (${judgeModel})...`
-        : 'Running offline eval...';
+      document.getElementById('dsStatus').textContent = useLlmJudge ? `Running offline eval with Judge (${judgeModel})...` : 'Running offline eval...';
       const res = await fetch('/v1/eval/offline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataset, model, useLlmJudge, judgeModel }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataset, model, useLlmJudge, judgeModel }),
       }).then((r) => r.json());
       document.getElementById('dsStatus').textContent = `Completed: ${res.passedCases}/${res.totalCases} passed (passRate: ${res.passRate})`;
       await loadEvalRuns();
     }
-
     async function loadEvalRuns() {
       const res = await fetch('/v1/eval/runs').then((r) => r.json());
-      const list = document.getElementById('evalRunsList');
-      list.innerHTML = (res.data || []).map((r) => {
-        const judgeBadge = r.judgeModel
-          ? `<span class="badge ok" style="margin-left:6px;">Judge: ${r.judgeModel}</span>`
-          : '';
-        const judgeNote = r.judgeReason
-          ? `<div class="subtitle" style="margin-top:4px;">Judge: ${r.judgeReason}</div>`
-          : '';
+      document.getElementById('evalRunsList').innerHTML = (res.data || []).map((r) => {
+        const judgeBadge = r.judgeModel ? `<span class="badge blue">Judge: ${r.judgeModel}</span>` : '';
+        const judgeNote = r.judgeReason ? `<div class="subtitle" style="margin-top:4px;">Judge: ${r.judgeReason}</div>` : '';
         return `
-        <div class="card" style="margin-bottom:10px;padding:12px;">
-          <div class="row" style="justify-content:space-between;margin-bottom:4px;">
-            <strong>[${r.mode.toUpperCase()}] ${r.dataset || r.model}${judgeBadge}</strong>
-            <span class="badge ${r.passed || r.passRate === 1 ? 'ok' : 'warn'}">
-              ${r.mode === 'offline' ? `${r.passedCases}/${r.totalCases} (${r.passRate})` : `score=${r.overallScore}`}
-            </span>
+          <div class="card" style="margin-bottom:10px;padding:12px;background:var(--surface-subtle);">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+              <div><strong>[${r.mode}] ${r.dataset || r.agentId || 'online'}</strong> ${judgeBadge}</div>
+              <span class="badge ${r.passed ? 'ok' : 'err'}">${r.passed ? 'PASS' : 'FAIL'} (${r.passRate ?? r.score})</span>
+            </div>
+            <div class="mono subtitle">model=${r.model} | runId=${r.runId}</div>
+            ${judgeNote}
           </div>
-          <div class="mono subtitle">traceId: ${r.targetTraceId || r.traceId || 'n/a'} | ${r.createdAt}</div>
-          ${judgeNote}
-        </div>
-      `;
-      }).join('') || '<div class="subtitle">No eval runs recorded yet.</div>';
+        `;
+      }).join('') || '<div class="subtitle">No eval runs yet.</div>';
     }
 
+    /* Models & Routing */
     async function loadProxyConfig() {
-      const cfg = await fetch('/v1/console/proxy-config').then((r) => r.json());
-      const models = cfg.models || [];
-
-      const fbSel = document.getElementById('pxFallbackSelect');
-      const testSel = document.getElementById('pxTestModelSelect');
-      const optionsHtml = models.map((m) => `<option value="${m.id}">${m.id}</option>`).join('');
-      fbSel.innerHTML = optionsHtml;
-      testSel.innerHTML = optionsHtml;
-      if (cfg.defaultFallbackModel) fbSel.value = cfg.defaultFallbackModel;
-
+      const [cfg, modelsRes] = await Promise.all([
+        fetch('/v1/console/proxy-config').then((r) => r.json()),
+        fetch('/v1/models').then((r) => r.json()),
+      ]);
+      const models = modelsRes.data || [];
+      const configuredModels = models.filter((m) => m.configured);
+      document.getElementById('pxFallbackSelect').innerHTML = configuredModels.map((m) => `<option value="${m.id}">${m.id}</option>`).join('');
+      document.getElementById('pxTestModelSelect').innerHTML = configuredModels.map((m) => `<option value="${m.id}">${m.id}</option>`).join('');
+      document.getElementById('pxFallbackSelect').value = cfg.defaultFallbackModel || 'mock/demo';
       document.getElementById('pxRetriesInput').value = cfg.defaultRetries ?? 1;
       document.getElementById('pxRateLimitInput').value = cfg.rateLimitRpm ?? 60;
+      document.getElementById('pxOnlineEvalCheck').checked = cfg.onlineEvalEnabled !== false;
       document.getElementById('pxOllamaUrlInput').value = cfg.providers?.ollama?.baseUrl || '';
       document.getElementById('pxOpenAiUrlInput').value = cfg.providers?.openai?.baseUrl || '';
       document.getElementById('pxGoogleUrlInput').value = cfg.providers?.google?.baseUrl || '';
-      document.getElementById('pxOnlineEvalCheck').checked = Boolean(cfg.onlineEvalEnabled);
 
-      const provEl = document.getElementById('pxProviders');
-      provEl.innerHTML = Object.entries(cfg.providers || {}).map(([name, info]) => `
-        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
-          <span><strong>${name.toUpperCase()}</strong> <span class="mono subtitle">${info.baseUrl}</span></span>
-          <span class="badge ${info.configured ? 'ok' : 'warn'}">${info.configured ? 'CONFIGURED' : 'NO API KEY'}</span>
+      const p = cfg.providers || {};
+      document.getElementById('pxProviders').innerHTML = `
+        <div class="row" style="margin-bottom:0;">
+          <span class="badge ok"><span class="dot ok"></span>Ollama (${p.ollama?.baseUrl || ''})</span>
+          <span class="badge ${p.openai?.configured ? 'ok' : 'warn'}">OpenAI: ${p.openai?.configured ? 'Configured' : 'No Key'}</span>
+          <span class="badge ${p.google?.configured ? 'ok' : 'warn'}">Google: ${p.google?.configured ? 'Configured' : 'No Key'}</span>
+          <span class="badge ok">Mock: Ready</span>
         </div>
-      `).join('');
-
-      const body = document.getElementById('pxModelsBody');
-      body.innerHTML = models.map((m) => `
+      `;
+      document.getElementById('pxModelsBody').innerHTML = models.map((m) => `
         <tr>
-          <td class="mono">${m.id}</td>
+          <td class="mono"><strong>${m.id}</strong></td>
           <td>${m.provider}</td>
-          <td>${m.description || ''}</td>
-          <td><span class="badge ${m.configured ? 'ok' : 'warn'}">${m.configured ? 'READY' : 'UNCONFIGURED'}</span></td>
+          <td class="subtitle">${m.description || ''}</td>
+          <td><span class="badge ${m.configured ? 'ok' : 'warn'}">${m.configured ? 'Ready' : 'Needs API Key'}</span></td>
         </tr>
       `).join('');
     }
-
     async function saveProxyConfig() {
       const status = document.getElementById('pxStatus');
       const payload = {
         defaultFallbackModel: document.getElementById('pxFallbackSelect').value,
         defaultRetries: Number(document.getElementById('pxRetriesInput').value),
         rateLimitRpm: Number(document.getElementById('pxRateLimitInput').value),
-        ollamaBaseUrl: document.getElementById('pxOllamaUrlInput').value.trim(),
         onlineEvalEnabled: document.getElementById('pxOnlineEvalCheck').checked,
-        openai: {
-          baseUrl: document.getElementById('pxOpenAiUrlInput').value.trim(),
-          apiKey: document.getElementById('pxOpenAiKeyInput').value.trim(),
-        },
-        google: {
-          baseUrl: document.getElementById('pxGoogleUrlInput').value.trim(),
-          apiKey: document.getElementById('pxGoogleKeyInput').value.trim(),
-        },
+        ollama: { baseUrl: document.getElementById('pxOllamaUrlInput').value.trim() },
+        openai: { baseUrl: document.getElementById('pxOpenAiUrlInput').value.trim(), apiKey: document.getElementById('pxOpenAiKeyInput').value.trim() || undefined },
+        google: { baseUrl: document.getElementById('pxGoogleUrlInput').value.trim(), apiKey: document.getElementById('pxGoogleKeyInput').value.trim() || undefined },
       };
-      const res = await fetch('/v1/console/proxy-config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetch('/v1/console/proxy-config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       if (res.ok) {
         document.getElementById('pxOpenAiKeyInput').value = '';
         document.getElementById('pxGoogleKeyInput').value = '';
         status.textContent = 'Saved!';
         await loadProxyConfig();
-      } else {
-        status.textContent = 'Save failed';
-      }
+      } else { status.textContent = 'Save failed'; }
     }
-
     async function testProxyModel() {
       const model = document.getElementById('pxTestModelSelect').value;
       const prompt = document.getElementById('pxTestPrompt').value;
       document.getElementById('pxTestResult').textContent = `Invoking ${model}...`;
       const res = await fetch('/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-workspace-id': 'ws-console-test' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-workspace-id': 'ws-console-test' },
         body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], agent_id: 'console-proxy-test' }),
       }).then((r) => r.json());
       document.getElementById('pxTestResult').textContent = JSON.stringify(res, null, 2);
     }
 
+    /* Agent Registry */
     let registryCache = [];
     async function loadAgentRegistry() {
       const [regRes, modelsRes] = await Promise.all([
@@ -1400,31 +1658,32 @@
         fetch('/v1/models').then((r) => r.json()),
       ]);
       registryCache = regRes.agents || [];
-
       const modelSelect = document.getElementById('regDefaultModel');
       const currentVal = modelSelect.value;
-      modelSelect.innerHTML = '<option value="">(Inherit from Caller)</option>' +
+      modelSelect.innerHTML = '<option value="">(Inherit from caller)</option>' +
         (modelsRes.data || []).map((m) => `<option value="${m.id}">${m.id}</option>`).join('');
       modelSelect.value = currentVal;
 
-      const body = document.getElementById('registryBody');
-      body.innerHTML = registryCache.map((a) => `
+      document.getElementById('registryBody').innerHTML = registryCache.map((a) => `
         <tr>
-          <td><strong>${a.agentId}</strong><div class="subtitle">${a.description || ''}</div></td>
-          <td><span class="badge">${a.agentType}</span></td>
-          <td class="mono" style="font-size:11px;">${a.invokeUrl}</td>
-          <td class="mono" style="font-size:12px;">${a.defaultModel || '<span class="subtitle">(inherit)</span>'}</td>
-          <td class="mono" style="font-size:12px;">${a.guardrailTemplate}</td>
-          <td>${a.cmRoutable ? '<span class="badge ok">YES</span>' : '<span class="badge">NO</span>'}</td>
-          <td><span class="badge ${a.healthStatus === 'up' ? 'ok' : 'err'}">${(a.healthStatus || 'unknown').toUpperCase()}</span></td>
           <td>
-            <button class="btn secondary" style="padding:4px 8px;font-size:11px;" onclick="editRegisteredAgent('${a.agentId}')">Edit</button>
-            <button class="btn secondary" style="padding:4px 8px;font-size:11px;" onclick="removeRegisteredAgent('${a.agentId}')">Delete</button>
+            <div style="font-weight:600;">${a.name || a.agentId}</div>
+            <div class="mono subtitle">${a.agentId}</div>
+            <div class="subtitle">${a.description || ''}</div>
+          </td>
+          <td><span class="badge blue">${a.agentType}</span></td>
+          <td class="mono subtitle" style="font-size:11.5px;max-width:210px;word-break:break-all;">${a.invokeUrl}</td>
+          <td class="mono">${a.defaultModel || '<span class="subtitle">inherit</span>'}</td>
+          <td><span class="badge">${a.guardrailTemplate}</span></td>
+          <td><span class="badge ${a.cmRoutable ? 'ok' : ''}">${a.cmRoutable ? 'Yes' : 'No'}</span></td>
+          <td><span class="badge ${a.healthStatus === 'up' ? 'ok' : 'err'}"><span class="dot ${a.healthStatus === 'up' ? 'ok' : 'err'}"></span>${a.healthStatus === 'up' ? 'Up' : 'Down'}</span></td>
+          <td style="white-space:nowrap;">
+            <button class="btn secondary sm" onclick="editRegisteredAgent('${a.agentId}')">Edit</button>
+            <button class="btn secondary sm" onclick="removeRegisteredAgent('${a.agentId}')">Delete</button>
           </td>
         </tr>
       `).join('') || '<tr><td colspan="8" class="subtitle">No registered agents.</td></tr>';
     }
-
     function editRegisteredAgent(agentId) {
       const a = registryCache.find((x) => x.agentId === agentId);
       if (!a) return;
@@ -1442,7 +1701,6 @@
       document.getElementById('regEnabled').checked = Boolean(a.enabled);
       document.getElementById('regStatus').textContent = `Editing ${a.agentId}`;
     }
-
     function clearRegistryForm() {
       document.getElementById('regAgentId').value = '';
       document.getElementById('regName').value = '';
@@ -1458,14 +1716,10 @@
       document.getElementById('regEnabled').checked = true;
       document.getElementById('regStatus').textContent = '';
     }
-
     async function saveRegisteredAgent() {
       const agentId = document.getElementById('regAgentId').value.trim();
       const endpointUrl = document.getElementById('regEndpoint').value.trim();
-      if (!agentId || !endpointUrl) {
-        document.getElementById('regStatus').textContent = 'Agent ID and Endpoint URL are required.';
-        return;
-      }
+      if (!agentId || !endpointUrl) { document.getElementById('regStatus').textContent = 'Agent ID and Endpoint URL are required.'; return; }
       const payload = {
         agentId,
         name: document.getElementById('regName').value.trim() || agentId,
@@ -1481,67 +1735,130 @@
         enabled: document.getElementById('regEnabled').checked,
       };
       const res = await fetch(`/v1/registry/agents/${encodeURIComponent(agentId)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
       document.getElementById('regStatus').textContent = res.ok ? `Saved ${agentId}!` : 'Save failed';
       if (res.ok) await loadAgentRegistry();
     }
-
     async function removeRegisteredAgent(agentId) {
       const res = await fetch(`/v1/registry/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' });
       if (res.ok) await loadAgentRegistry();
     }
 
+    /* FinOps & Quotas */
     async function loadFinOpsQuotas() {
-      const res = await fetch('/v1/finops/quotas').then((r) => r.json());
+      const [res, analytics] = await Promise.all([
+        fetch('/v1/finops/quotas').then((r) => r.json()),
+        fetch('/v1/finops/analytics').then((r) => r.json()),
+      ]);
       document.getElementById('finopsDate').textContent = res.date || '-';
-      const body = document.getElementById('finopsBody');
-      body.innerHTML = (res.workspaces || []).map((w) => {
+      const allWs = res.workspaces || [];
+      const activeWs = allWs.filter((w) => !w.isDefault);
+      const totalReqs = activeWs.reduce((acc, w) => acc + (w.usedToday || 0), 0);
+      const totalTokens = activeWs.reduce((acc, w) => acc + (w.totalTokensToday || 0), 0);
+      const totalCost = activeWs.reduce((acc, w) => acc + (w.estimatedCostUsdToday || 0), 0);
+      const cutOffCount = activeWs.filter((w) => w.enabled && w.usedToday >= w.dailyRequestLimit).length;
+
+      document.getElementById('finopsKpis').innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Active workspaces</div><div class="kpi-value">${activeWs.length}</div><div class="kpi-sub">Default quota ${res.defaultDailyLimit ?? 10} req/day</div></div>
+        <div class="kpi-card"><div class="kpi-label">Requests today</div><div class="kpi-value">${totalReqs}</div><div class="kpi-sub">${cutOffCount ? `${cutOffCount} workspace(s) cut off` : 'No workspaces cut off'}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Tokens today</div><div class="kpi-value">${totalTokens}</div><div class="kpi-sub">Prompt + completion tokens</div></div>
+        <div class="kpi-card"><div class="kpi-label">Est. cost today</div><div class="kpi-value">$${totalCost.toFixed(5)}</div><div class="kpi-sub">Estimated from per-provider token rates</div></div>
+      `;
+
+      document.getElementById('finopsBody').innerHTML = allWs.map((w) => {
         const exhausted = !w.isDefault && w.enabled && w.usedToday >= w.dailyRequestLimit;
+        const pct = w.dailyRequestLimit > 0 ? Math.min(100, Math.round((w.usedToday / w.dailyRequestLimit) * 100)) : 100;
+        const usageCell = w.isDefault
+          ? `<span class="subtitle">${w.dailyRequestLimit} req/day for new workspaces</span>`
+          : `<div class="progress-wrap"><div class="progress-track"><div class="progress-fill ${exhausted ? 'err' : ''}" style="width:${pct}%"></div></div><span class="mono" style="font-size:12px;">${w.usedToday} / ${w.dailyRequestLimit}</span></div>`;
+        const statusBadge = w.isDefault
+          ? '<span class="badge blue">Default policy</span>'
+          : exhausted
+            ? '<span class="badge err"><span class="dot err"></span>Cut off</span>'
+            : w.enabled
+              ? '<span class="badge ok"><span class="dot ok"></span>Active</span>'
+              : '<span class="badge">Unlimited</span>';
         return `
           <tr>
-            <td class="mono"><strong>${w.workspaceId}</strong> ${w.inheritedDefault ? '<span class="subtitle">(default)</span>' : ''}</td>
-            <td>${w.dailyRequestLimit} req/day</td>
-            <td>${w.usedToday}</td>
-            <td>${w.remainingToday === null ? '-' : w.remainingToday}</td>
-            <td>${w.totalTokensToday}</td>
+            <td><div class="mono" style="font-weight:600;">${w.workspaceId}</div>${w.inheritedDefault ? '<div class="subtitle">Inherits default quota</div>' : ''}</td>
+            <td>${usageCell}</td>
+            <td class="mono">${w.remainingToday === null ? '-' : w.remainingToday}</td>
+            <td class="mono">${w.totalTokensToday}</td>
             <td class="mono">$${Number(w.estimatedCostUsdToday || 0).toFixed(5)}</td>
-            <td><span class="badge ${exhausted ? 'err' : 'ok'}">${exhausted ? 'CUT OFF' : (w.enabled ? 'ACTIVE' : 'UNLIMITED')}</span></td>
-            <td>
-              <button class="btn secondary" style="padding:4px 8px;font-size:11px;" onclick="editFinOpsQuota('${w.workspaceId}', ${w.dailyRequestLimit}, ${w.enabled})">Edit</button>
-              ${w.isDefault ? '' : `<button class="btn secondary" style="padding:4px 8px;font-size:11px;" onclick="resetFinOpsUsage('${w.workspaceId}')">Reset Today</button>`}
+            <td>${statusBadge}</td>
+            <td style="white-space:nowrap;">
+              <button class="btn secondary sm" onclick="editFinOpsQuota('${w.workspaceId}', ${w.dailyRequestLimit}, ${w.enabled})">Edit</button>
+              ${w.isDefault ? '' : `<button class="btn secondary sm" onclick="resetFinOpsUsage('${w.workspaceId}')">Reset today</button>`}
             </td>
           </tr>
         `;
-      }).join('') || '<tr><td colspan="8" class="subtitle">No tenant usage yet.</td></tr>';
-    }
+      }).join('') || '<tr><td colspan="7" class="subtitle">No tenant usage yet.</td></tr>';
 
+      // Render immutable analytics (trend + agent frequency)
+      const totals = analytics?.totals || {};
+      document.getElementById('finopsTotalEventsBadge').textContent = `${totals.totalCalls || 0} events`;
+
+      const trend = analytics?.hourlyTrend || [];
+      const chartEl = document.getElementById('finopsTrendChart');
+      if (trend.length === 0) {
+        chartEl.innerHTML = '<div class="subtitle">No usage events recorded yet. Send a chat message to populate trends.</div>';
+      } else {
+        const maxCalls = Math.max(1, ...trend.map((t) => t.calls));
+        const bars = trend.map((t) => {
+          const h = Math.max(6, Math.round((t.calls / maxCalls) * 110));
+          const bh = t.blockedCalls > 0 ? Math.max(4, Math.round((t.blockedCalls / maxCalls) * 110)) : 0;
+          const label = t.bucket.slice(11, 16);
+          return `
+            <div style="flex:1;min-width:28px;display:flex;flex-direction:column;align-items:center;gap:4px;" title="${t.bucket}: ${t.calls} calls (${t.blockedCalls} blocked), ${t.totalTokens} tokens">
+              <div style="font-size:10px;color:var(--muted);font-family:monospace;">${t.calls}</div>
+              <div style="width:100%;max-width:28px;height:115px;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;">
+                <div style="height:${Math.max(0, h - bh)}px;background:var(--accent);border-radius:4px 4px 0 0;"></div>
+                ${bh > 0 ? `<div style="height:${bh}px;background:var(--err-dot);border-radius:0 0 4px 4px;"></div>` : ''}
+              </div>
+              <div style="font-size:10px;color:var(--muted);font-family:monospace;">${label}</div>
+            </div>
+          `;
+        }).join('');
+        chartEl.innerHTML = `<div style="display:flex;align-items:flex-end;gap:8px;padding-top:8px;">${bars}</div>`;
+      }
+
+      const agents = analytics?.byAgent || [];
+      const maxAgentCalls = Math.max(1, ...agents.map((a) => a.calls));
+      document.getElementById('finopsAgentBody').innerHTML = agents.map((a) => {
+        const pct = Math.round((a.calls / maxAgentCalls) * 100);
+        return `
+          <tr>
+            <td>
+              <div class="mono" style="font-weight:600;">${a.agentId}</div>
+              <div class="progress-track" style="margin-top:4px;height:4px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+            </td>
+            <td class="mono"><strong>${a.calls}</strong></td>
+            <td>${a.blockedCalls > 0 ? `<span class="badge err">${a.blockedCalls}</span>` : '<span class="subtitle">0</span>'}</td>
+            <td class="mono">${a.avgLatencyMs}</td>
+            <td class="mono">${a.totalTokens}</td>
+            <td class="subtitle">${timeAgo(a.lastCalledAt)}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="6" class="subtitle">No agent calls recorded yet.</td></tr>';
+    }
     function editFinOpsQuota(workspaceId, limit, enabled) {
       document.getElementById('finopsWsInput').value = workspaceId;
       document.getElementById('finopsLimitInput').value = limit;
       document.getElementById('finopsEnabledCheck').checked = Boolean(enabled);
       document.getElementById('finopsStatus').textContent = `Editing ${workspaceId}`;
     }
-
     async function saveFinOpsQuota() {
       const ws = document.getElementById('finopsWsInput').value.trim();
       const limit = Number(document.getElementById('finopsLimitInput').value);
       const enabled = document.getElementById('finopsEnabledCheck').checked;
-      if (!ws || Number.isNaN(limit)) {
-        document.getElementById('finopsStatus').textContent = 'Workspace ID and numeric limit required.';
-        return;
-      }
+      if (!ws || Number.isNaN(limit)) { document.getElementById('finopsStatus').textContent = 'Workspace ID and numeric limit required.'; return; }
       const res = await fetch(`/v1/finops/quotas/${encodeURIComponent(ws)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dailyRequestLimit: limit, enabled }),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dailyRequestLimit: limit, enabled }),
       });
       document.getElementById('finopsStatus').textContent = res.ok ? `Saved ${ws} = ${limit}/day!` : 'Save failed';
       if (res.ok) await loadFinOpsQuotas();
     }
-
     async function resetFinOpsUsage(workspaceId) {
       const res = await fetch(`/v1/finops/usage/${encodeURIComponent(workspaceId)}/reset`, { method: 'POST' });
       if (res.ok) await loadFinOpsQuotas();

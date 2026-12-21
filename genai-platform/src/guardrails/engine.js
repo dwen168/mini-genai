@@ -163,7 +163,7 @@ export async function runInputGuardrails(messages, guardrailConfig = {}) {
         if (typeof msg.content !== 'string') return msg;
         let text = msg.content;
 
-        if (text.length > policy.maxPromptChars) {
+        if (msg.role === 'user' && text.length > policy.maxPromptChars) {
           blocked = true;
           const reason = `Prompt exceeds max length of ${policy.maxPromptChars} characters`;
           reasons.push(reason);
