@@ -934,6 +934,7 @@
         document.getElementById('topBreadcrumb').textContent = meta.crumb;
         document.getElementById('topTitle').textContent = meta.title;
         document.getElementById('topSubtitle').textContent = meta.sub;
+        refreshActiveTab();
       });
     });
 
@@ -1399,7 +1400,7 @@
         const extra = svcList.length > 2 ? ` <span class="badge">+${svcList.length - 2}</span>` : '';
         return `
           <tr class="clickable ${selectedTraceId === t.traceId ? 'selected-row' : ''}" onclick="loadTraceDetail('${t.traceId}')">
-            <td><div class="mono" style="font-weight:600;">${t.traceId.slice(0, 12)}...</div><div class="subtitle">${timeAgo(t.lastSeen)}</div></td>
+            <td><div class="mono" style="font-weight:600;">${t.traceId.slice(0, 12)}...</div><div class="subtitle">${timeAgo(t.lastSeen || t.createdAt)}</div></td>
             <td>${shownSvcs}${extra}</td>
             <td>${t.spanCount}</td>
             <td class="mono">${t.maxDurationMs}</td>
@@ -1449,16 +1450,41 @@
         uniqueSvcs.map((svc) => `<span class="badge"><span class="dot" style="background:${SVC_COLORS[svc] || '#64748b'}"></span>${svc}</span>`).join('') +
         `</div>`;
 
-      const ruler = `<div class="wf-ruler"><span>Span</span><span>0 ms · ${(totalDuration * 0.25).toFixed(1)} ms · ${(totalDuration * 0.5).toFixed(1)} ms · ${(totalDuration * 0.75).toFixed(1)} ms · ${totalDuration} ms</span></div>`;
+      const ruler = `<div class="wf-ruler"><span>Span (Hierarchy)</span><span>0 ms · ${(totalDuration * 0.25).toFixed(1)} ms · ${(totalDuration * 0.5).toFixed(1)} ms · ${(totalDuration * 0.75).toFixed(1)} ms · ${totalDuration} ms</span></div>`;
 
-      const rows = spans.map((s, idx) => {
+      // Build parent->child tree and flatten via DFS so parents always precede children
+      const visibleSpans = spans.filter((s) => s.spanName !== 'tcp.connect');
+      const byId = new Map(visibleSpans.map((s) => [s.spanId, { ...s, children: [] }]));
+      const roots = [];
+      for (const node of byId.values()) {
+        if (node.parentSpanId && byId.has(node.parentSpanId)) {
+          byId.get(node.parentSpanId).children.push(node);
+        } else {
+          roots.push(node);
+        }
+      }
+      const sortNodes = (arr) => {
+        arr.sort((a, b) => (a.startTimeMs - b.startTimeMs) || (b.durationMs - a.durationMs));
+        for (const n of arr) sortNodes(n.children);
+      };
+      sortNodes(roots);
+
+      const ordered = [];
+      const walk = (node, depth) => {
+        ordered.push({ ...node, depth });
+        for (const c of node.children) walk(c, depth + 1);
+      };
+      for (const r of roots) walk(r, 0);
+
+      const rows = ordered.map((s, idx) => {
         const offsetPct = Math.min(98, Math.max(0, ((s.startTimeMs - minStart) / totalDuration) * 100));
         const widthPct = Math.min(100 - offsetPct, Math.max(1.5, ((s.durationMs || 0.1) / totalDuration) * 100));
         const color = SVC_COLORS[s.serviceName] || '#64748b';
+        const indentPx = Math.min(7, s.depth) * 12;
         return `
           <div>
             <div class="wf-row" onclick="document.getElementById('wf-attr-${idx}').classList.toggle('open')">
-              <div class="wf-label" title="[${s.serviceName}] ${s.spanName}">
+              <div class="wf-label" style="padding-left:${indentPx}px;" title="[${s.serviceName}] ${s.spanName}">
                 <span class="dot" style="background:${color}"></span>
                 <span class="subtitle">${s.serviceName.replace('genai-', '')}</span>
                 <strong class="mono" style="font-size:11px;">${s.spanName}</strong>

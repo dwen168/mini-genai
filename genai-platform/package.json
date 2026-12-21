@@ -10,7 +10,8 @@
     "start:proxy": "OTEL_SERVICE_NAME=genai-llm-proxy node --import ./src/telemetry/instrumentation.js src/services/llmProxyService.js",
     "start:eval": "OTEL_SERVICE_NAME=genai-eval node --import ./src/telemetry/instrumentation.js src/services/evalService.js",
     "start:cm": "OTEL_SERVICE_NAME=genai-cm node --import ./src/telemetry/instrumentation.js src/services/cmService.js",
-    "start:registry": "OTEL_SERVICE_NAME=genai-registry node --import ./src/telemetry/instrumentation.js src/services/registryService.js"
+    "start:registry": "OTEL_SERVICE_NAME=genai-registry node --import ./src/telemetry/instrumentation.js src/services/registryService.js",
+    "start:otel": "node src/services/otelCollectorService.js"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.0",

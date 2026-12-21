@@ -12,7 +12,8 @@ const { Resource } = resourcesPkg;
 const serviceName = process.env.OTEL_SERVICE_NAME || 'genai-platform';
 const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318/v1/traces';
 const useConsole = process.env.OTEL_CONSOLE_EXPORTER === 'true';
-const useLocalDb = process.env.LOCAL_TRACE_DB !== 'false';
+const useDirectSqlite = process.env.LOCAL_DIRECT_SQLITE_EXPORTER === 'true';
+const useOtlp = process.env.OTEL_OTLP_ENABLED !== 'false';
 
 /**
  * Custom OTel SpanExporter that persists spans into local SQLite (replacing HoneyHive for local demos).
@@ -51,11 +52,7 @@ class LocalSqliteSpanExporter {
 
 const spanProcessors = [];
 
-if (useLocalDb) {
-  spanProcessors.push(new SimpleSpanProcessor(new LocalSqliteSpanExporter()));
-}
-
-if (process.env.HONEYHIVE_API_KEY || process.env.OTEL_OTLP_ENABLED === 'true') {
+if (useOtlp) {
   const headers = {};
   if (process.env.HONEYHIVE_API_KEY && otlpEndpoint.includes('honeyhive.ai')) {
     headers['Authorization'] = `Bearer ${process.env.HONEYHIVE_API_KEY}`;
@@ -63,7 +60,11 @@ if (process.env.HONEYHIVE_API_KEY || process.env.OTEL_OTLP_ENABLED === 'true') {
     headers['hh-source'] = process.env.HONEYHIVE_SOURCE || 'dev';
   }
   const otlpExporter = new OTLPTraceExporter({ url: otlpEndpoint, headers });
-  spanProcessors.push(new BatchSpanProcessor(otlpExporter));
+  spanProcessors.push(new BatchSpanProcessor(otlpExporter, { scheduledDelayMillis: 400 }));
+}
+
+if (useDirectSqlite) {
+  spanProcessors.push(new SimpleSpanProcessor(new LocalSqliteSpanExporter()));
 }
 
 if (useConsole) {
@@ -92,8 +93,14 @@ const sdk = new NodeSDK({
             url.startsWith('/v1/models') ||
             url.startsWith('/v1/guardrails/templates') ||
             url.startsWith('/v1/eval/datasets') ||
-            url.startsWith('/v1/eval/runs')
+            url.startsWith('/v1/eval/runs') ||
+            url.startsWith('/v1/finops') ||
+            url.startsWith('/v1/registry/agents')
           );
+        },
+        ignoreOutgoingRequestHook: (req) => {
+          const p = req.path || '';
+          return p.includes('/v1/traces');
         },
       },
     }),

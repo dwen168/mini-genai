@@ -23,7 +23,7 @@
           <mxGeometry x="20" y="185" width="310" height="95" as="geometry" />
         </mxCell>
 
-        <mxCell id="sdk-processors" value="NodeSDK SpanProcessors&#xa;• SimpleSpanProcessor → LocalSqliteSpanExporter&#xa;• BatchSpanProcessor → OTLPTraceExporter (optional)&#xa;• SimpleSpanProcessor → Console (optional)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="boot-group">
+        <mxCell id="sdk-processors" value="NodeSDK SpanProcessors&#xa;• BatchSpanProcessor → OTLPTraceExporter (:4318)&#xa;• Ignores /v1/traces self-calls&#xa;• SimpleSpanProcessor → Console (optional)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="boot-group">
           <mxGeometry x="20" y="315" width="310" height="90" as="geometry" />
         </mxCell>
 
@@ -89,36 +89,45 @@
         </mxCell>
 
         <!-- 3. Export Pipeline & Storage -->
-        <mxCell id="export-group" value="3. Trace Export, Local SQLite Storage &amp; Observability UI" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" vertex="1" parent="1">
+        <mxCell id="export-group" value="3. OTel Collector Pipeline (:4318), Local SQLite Storage &amp; Observability UI" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" vertex="1" parent="1">
           <mxGeometry x="40" y="600" width="1340" height="230" as="geometry" />
         </mxCell>
 
-        <mxCell id="sqlite-db" value="Local SQLite (platform.db — spans table)&#xa;Default zero-config store via LocalSqliteSpanExporter&#xa;• Written synchronously by all 6 microservices&#xa;• Production equivalent: ClickHouse / S3 + DuckDB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
-          <mxGeometry x="30" y="50" width="330" height="100" as="geometry" />
+        <mxCell id="otel-col" value="genai-otel-collector (:4318)&#xa;Uninstrumented OTLP/HTTP Receiver&#xa;• POST /v1/traces (JSON / gzip)&#xa;• Decodes resourceSpans → spans" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;align=left;spacingLeft=10;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+          <mxGeometry x="30" y="50" width="300" height="100" as="geometry" />
         </mxCell>
 
-        <mxCell id="console-ui" value="Platform Console UI (:4000)&#xa;• Traces &amp; Distributed Waterfall&#xa;• Session Flow Animation (spans + turns)&#xa;• Guardrails / Eval / LLM Proxy Config" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
-          <mxGeometry x="470" y="50" width="300" height="100" as="geometry" />
+        <mxCell id="sqlite-db" value="Local SQLite (platform.db — spans table)&#xa;Written by genai-otel-collector&#xa;• Production equivalent: ClickHouse / S3 + DuckDB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+          <mxGeometry x="430" y="50" width="310" height="100" as="geometry" />
         </mxCell>
 
-        <mxCell id="otel-col" value="OTel Collector (Optional Docker)&#xa;Receives OTLP/HTTP (:4318)&#xa;Batch Processor → Debug / HoneyHive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;dashed=1;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
-          <mxGeometry x="860" y="50" width="210" height="100" as="geometry" />
+        <mxCell id="console-ui" value="Platform Console UI (:4000)&#xa;• Traces &amp; Proportional Waterfall&#xa;• Session Flow Animation (spans + turns)&#xa;• FinOps / Guardrails / Eval / Registry" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+          <mxGeometry x="830" y="50" width="270" height="100" as="geometry" />
         </mxCell>
 
-        <mxCell id="hh-cloud" value="HoneyHive (Optional Cloud)&#xa;api.honeyhive.ai/opentelemetry&#xa;Auth: Bearer + hh-project" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#ca8a04;dashed=1;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
-          <mxGeometry x="1140" y="50" width="175" height="100" as="geometry" />
+        <mxCell id="hh-cloud" value="HoneyHive (Optional Cloud)&#xa;api.honeyhive.ai/opentelemetry&#xa;Forwarded by Collector if key set" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef08a;strokeColor=#ca8a04;dashed=1;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+          <mxGeometry x="1150" y="50" width="165" height="100" as="geometry" />
         </mxCell>
 
-        <mxCell id="console-exp" value="ConsoleSpanExporter (OTEL_CONSOLE_EXPORTER=true): prints raw Span JSON to stdout for local debugging" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;dashed=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+        <mxCell id="console-exp" value="ConsoleSpanExporter (OTEL_CONSOLE_EXPORTER=true) &amp; Optional Docker OTel Collector (docker-compose.yml)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;dashed=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
           <mxGeometry x="30" y="172" width="1285" height="38" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-col-db" value="insertSpans()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f8fafc;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="export-group" source="otel-col" target="sqlite-db">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="e-db-ui" value="Query API" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f8fafc;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="export-group" source="sqlite-db" target="console-ui">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <mxCell id="e-col-hh" value="OTLP" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=1.5;dashed=1;fontSize=10;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f8fafc;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="export-group" source="otel-col" target="hh-cloud">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="e-col-hh" value="OTLP Forward (optional)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#ca8a04;strokeWidth=1.5;dashed=1;fontSize=10;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#f8fafc;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="export-group" source="otel-col" target="hh-cloud">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="180" y="34" />
+              <mxPoint x="1232" y="34" />
+            </Array>
+          </mxGeometry>
         </mxCell>
 
         <!-- Cross-Container Connectors -->
@@ -131,17 +140,8 @@
           </mxGeometry>
         </mxCell>
 
-        <mxCell id="e-proc-db" value="SimpleSpanProcessor" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563eb;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="sdk-processors" target="sqlite-db">
+        <mxCell id="e-proc-col" value="BatchSpanProcessor (OTLP/HTTP :4318/v1/traces)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="sdk-processors" target="otel-col">
           <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-
-        <mxCell id="e-proc-col" value="BatchSpanProcessor (OTLP/HTTP :4318, optional)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7c3aed;strokeWidth=1.5;dashed=1;fontSize=11;fontStyle=1;fontColor=#0f172a;labelBackgroundColor=#ffffff;exitX=0.8;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="sdk-processors" target="otel-col">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="308" y="555" />
-              <mxPoint x="1005" y="555" />
-            </Array>
-          </mxGeometry>
         </mxCell>
       </root>
     </mxGraphModel>

@@ -84,13 +84,100 @@ Trace (traceId)
 
 ---
 
-## 4. Local SQLite Storage (Zero-Config Demo) & HoneyHive Export
+## 4. OTel Collector Pipeline (`:4318`) & Local SQLite Storage
 
-To keep the demo zero-config without requiring a HoneyHive API key, `mini-genai` uses **SQLite** (Node.js built-in `node:sqlite` in WAL mode, stored at `genai-platform/data/platform.db`) as the local telemetry store:
+To faithfully simulate a production OTel Collector pipeline without requiring Docker or a HoneyHive API key:
 
-- **Local Trace Exporter (`LocalSqliteSpanExporter`)**: [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) persists every span from all 6 platform microservices into the local `spans` table via [localDb.js](../genai-platform/src/db/localDb.js).
-- **Platform Console UI (`http://localhost:4000/`)**:
-  - **Traces & Waterfall** (`/v1/console/traces` & `/v1/console/traces/:traceId`): Renders the distributed span tree across all 6 services.
-  - **Session Flow Animation** (`/v1/console/sessions/:sessionId/flow`): Combines `spans` and `conversation_turns` in SQLite to replay the actual runtime path (including CM routing, Guardrails blocks, Gateway, LLM Proxy, Eval, and A2A sub-agent calls) without fabricated hops.
-- **Production Equivalent**: In production, high-volume OTel spans are stored in **ClickHouse** (used by HoneyHive/Langfuse) or **S3 + DuckDB**, while relational configs/datasets live in **PostgreSQL**.
-- **Optional HoneyHive / OTel Collector Export**: When `HONEYHIVE_API_KEY` or `OTEL_OTLP_ENABLED=true` is set, `BatchSpanProcessor` also exports OTLP/HTTP traces to `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://localhost:4318/v1/traces` for Docker Collector or `https://api.honeyhive.ai/opentelemetry/v1/traces` directly).
+1. **OTLP Batch Export from Microservices**: [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) configures `BatchSpanProcessor` + `OTLPTraceExporter` (`http://localhost:4318/v1/traces`) on all 6 instrumented microservices (`genai-cm`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`, `genai-registry`), ignoring `/v1/traces` itself to prevent self-tracing loops. Microservices do **not** write directly to SQLite `spans`.
+2. **Local OTel Collector (`genai-otel-collector`, Port `4318`)**: [otelCollectorService.js](../genai-platform/src/services/otelCollectorService.js) runs uninstrumented as the centralized OTLP/HTTP receiver (`POST /v1/traces`), decodes `resourceSpans` / `scopeSpans` / `spans`, and persists them to SQLite `spans` via [localDb.js](../genai-platform/src/db/localDb.js) (while optionally forwarding to HoneyHive when `HONEYHIVE_API_KEY` is set).
+3. **Platform Console UI (`http://localhost:4000/`)**:
+   - **Traces & Waterfall** (`/v1/console/traces` & `/v1/console/traces/:traceId`): Renders the proportional distributed span waterfall across all 6 services.
+   - **Session Flow Animation** (`/v1/console/sessions/:sessionId/flow`): Combines `spans` and `conversation_turns` in SQLite to replay the actual runtime path (including CM routing, Guardrails blocks, Gateway, LLM Proxy, Eval, and A2A sub-agent calls).
+4. **Production Equivalent**: In production, `otel-collector` exports to **ClickHouse** (used by HoneyHive/Langfuse) or **S3 + DuckDB**, while relational configs/datasets live in **PostgreSQL**. For containerized Collector testing, [docker-compose.yml](../genai-platform/docker-compose.yml) is also provided.
+
+---
+
+## 5. End-to-End Walkthrough Example (Session → Trace → Span → Log → OTLP → SQLite)
+
+Suppose a user in Chatbot (`http://localhost:3000`) opens a chat window (`sessionId = "web-a1b2c3d4"`) and sends `"Hello! Tell me what you can do."`:
+
+```mermaid
+flowchart LR
+    User["User Chat<br/>sessionId: web-a1b2c3d4"] -->|"POST /v1/conversations/turns"| CM["genai-cm (:4004)<br/>Creates traceId + Root Span<br/>JSON Log: { service, traceId }"]
+    CM -->|"W3C traceparent<br/>00-traceId-spanId-01"| Guard["genai-guardrails (:4001)<br/>& genai-registry (:4006)"]
+    CM -->|"W3C traceparent"| Agent["agents/tenant-agent (:4005)<br/>Forwards traceparent via SDK"]
+    Agent -->|"SDK + traceparent"| GW["genai-gateway (:4000)<br/>-> Proxy (:4002) & Eval (:4003)"]
+
+    CM -.->|"BatchSpanProcessor<br/>OTLP/HTTP JSON :4318"| Col["genai-otel-collector (:4318)<br/>Decodes resourceSpans<br/>Extracts session.id"]
+    Guard -.->|"OTLP/HTTP :4318"| Col
+    GW -.->|"OTLP/HTTP :4318"| Col
+
+    Col -->|"insertSpans()"| DB[("SQLite platform.db<br/>spans table<br/>(trace_id, span_id, parent_span_id, session_id)")]
+    DB -->|"Group by trace_id -> Tree"| WF["Console: Trace Waterfall"]
+    DB -->|"Filter by session_id -> Turns"| SF["Console: Sessions & Flow"]
+```
+
+### Step 1: Root Span & `AsyncLocalStorage` Inside `genai-cm` (`:4004`)
+1. `genai-cm` receives `POST /v1/conversations/turns`.
+2. OTel's auto-instrumented `http`/`express` creates the Root Span (`spanId = "1111aaaa..."`, `parentSpanId = null`) and generates **`traceId = "067c6462b37ed324a19becf2642cef15"`**.
+3. `cmService.js` starts `cm.conversation_turn` (`spanId = "2222bbbb..."`, `parentSpanId = "1111aaaa..."`) and tags it with `cm.session_id = "web-a1b2c3d4"`.
+4. **Log Correlation**: `requestLogger.js` reads the active span from `AsyncLocalStorage` and writes a JSON log line carrying both `service` and `traceId`:
+   ```json
+   {"ts":"2026-12-22T00:05:00.120Z","level":"info","service":"genai-cm","traceId":"067c6462b37ed324a19becf2642cef15","method":"POST","path":"/v1/conversations/turns","status":200,"durationMs":1983.8}
+   ```
+
+### Step 2: Cross-Service Propagation via W3C `traceparent`
+1. When `genai-cm` calls `genai-guardrails` (`:4001`), `genai-registry` (`:4006`), or `agents/tenant-agent` (`:4005`) via `fetch`, OTel's patched `fetch` automatically injects the W3C **`traceparent`** header:
+   ```http
+   traceparent: 00-067c6462b37ed324a19becf2642cef15-2222bbbb00000000-01
+   ```
+   *(Format: `<version>-<32-hex traceId>-<16-hex parentSpanId>-<traceFlags>`)*
+2. `genai-guardrails` and `genai-registry` extract `traceId` and `parentSpanId` automatically via their auto-instrumented `http` layer—continuing the **exact same `traceId`**.
+3. `agents/tenant-agent` (uninstrumented) reads `req.header('traceparent')` and passes it into `@mini-genai/sdk`, which forwards `traceparent` to `genai-guardrails` (`:4001`) and `genai-gateway` (`:4000`), which in turn forwards it to `genai-llm-proxy` (`:4002`) and async `genai-eval` (`:4003`).
+
+### Step 3: Batch Export Over OTLP/HTTP JSON (`:4318/v1/traces`)
+Each of the 6 instrumented microservices buffers finished spans in `BatchSpanProcessor` (`scheduledDelayMillis: 400`) and sends an **OTLP/HTTP JSON** `ExportTraceServiceRequest` to `http://localhost:4318/v1/traces`:
+
+```json
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "genai-gateway" } }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "067c6462b37ed324a19becf2642cef15",
+              "spanId": "5555eeee00000000",
+              "parentSpanId": "4444dddd00000000",
+              "name": "genai.gateway.chat_completion",
+              "startTimeUnixNano": "1797895689833000000",
+              "endTimeUnixNano": "1797895691783000000",
+              "attributes": [
+                { "key": "session.id", "value": { "stringValue": "web-a1b2c3d4" } },
+                { "key": "agent.id", "value": { "stringValue": "general-agent" } },
+                { "key": "guardrail.mode", "value": { "stringValue": "attested_by_sdk" } }
+              ],
+              "status": { "code": 0 }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Step 4: Collector Ingestion & SQLite Persistence (`otelCollectorService.js`)
+1. `genai-otel-collector` (`:4318`) receives `POST /v1/traces` (plain JSON or `gzip`).
+2. `parseOtlpTracePayload()` decodes `resource.attributes['service.name']`, converts nanosecond timestamps into `startTimeMs` and `durationMs`, flattens OTLP typed attributes (`stringValue` / `intValue` / `boolValue`), and extracts `sessionId = attrs['session.id'] || attrs['cm.session_id']`.
+3. `insertSpans(rows)` writes every span into `genai-platform/data/platform.db` (`spans` table, indexed on `trace_id`, `session_id`, and `created_at`).
+
+### Step 5: Reconstructing Views in Admin Console (`:4000`)
+- **Hierarchical Trace Waterfall** (`GET /v1/console/traces/:traceId`): Groups all rows sharing `trace_id` and builds a parent→child tree via `span_id` and `parent_span_id`.
+- **Multi-Turn Session Journey & Animation** (`GET /v1/console/sessions/:sessionId`): Queries `WHERE session_id = 'web-a1b2c3d4'` to gather every `trace_id` (Turn #1, Turn #2, ...) belonging to that chat session, linking business conversations directly to underlying microservice traces and JSON logs.
+

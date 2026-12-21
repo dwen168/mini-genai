@@ -212,6 +212,7 @@ app.get('/v1/console/health', async (_req, res) => {
     { name: 'genai-eval', url: `${EVAL_URL}/health` },
     { name: 'genai-cm', url: `${config.services.cmUrl}/health` },
     { name: 'genai-registry', url: `${config.services.registryUrl}/health` },
+    { name: 'genai-otel-collector', url: `${config.services.otelCollectorUrl}/health` },
     { name: 'genai-agent', url: `${config.services.agentUrl}/health` },
   ];
   const results = await Promise.all(
