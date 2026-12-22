@@ -382,6 +382,8 @@
       cursor: pointer;
     }
     .wf-row:hover { background: var(--surface-subtle); }
+    .wf-row.err { background: var(--err-bg); border-left: 3px solid var(--err-text); padding-left: 6px; }
+    .wf-row.err .wf-dur { background: var(--err-bg); color: var(--err-text); font-weight: 600; }
     .wf-label { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
     .wf-track { position: relative; height: 20px; display: flex; align-items: center; }
     .wf-bar { position: absolute; height: 8px; border-radius: 4px; min-width: 4px; }
@@ -605,7 +607,10 @@
                 <h3>Trace waterfall</h3>
                 <div id="wfTraceIdLabel" class="mono subtitle">Select a trace on the left...</div>
               </div>
-              <button id="copyTraceBtn" class="btn secondary sm" onclick="copySelectedTraceId()" style="display:none;">Copy ID</button>
+              <div class="row" style="margin-bottom:0;gap:8px;">
+                <button id="wfFilterBtn" class="btn secondary sm" onclick="toggleWaterfallKeyOnly()" style="display:none;">Key spans only</button>
+                <button id="copyTraceBtn" class="btn secondary sm" onclick="copySelectedTraceId()" style="display:none;">Copy ID</button>
+              </div>
             </div>
             <div id="traceDetail" class="subtitle">Select a trace on the left to inspect its distributed span timeline.</div>
           </div>
@@ -614,6 +619,22 @@
 
       <!-- Tab 5: Guardrails Studio -->
       <section id="tab-guardrails" class="tab">
+        <div class="card">
+          <div class="card-header">
+            <h3>L2 Semantic Judge Settings (llm_judge)</h3>
+            <span id="grJudgeStatus" class="subtitle"></span>
+          </div>
+          <div class="row" style="margin-bottom:0;">
+            <label class="switch-label">
+              <input id="grJudgeEnabledCheck" type="checkbox" checked />
+              Enable Guardrails Engine
+            </label>
+            <label for="grJudgeModelSelect" class="subtitle" style="margin-left:8px;">L2 Judge LLM:</label>
+            <select id="grJudgeModelSelect" style="min-width:220px;"></select>
+            <button class="btn secondary" onclick="saveGuardrailConfig()">Save L2 Config</button>
+          </div>
+        </div>
+
         <div class="split">
           <div class="card">
             <div class="card-header">
@@ -639,6 +660,37 @@
             <pre id="grTestResult">Click Evaluate to run genai-guardrails (:4001)...</pre>
           </div>
         </div>
+
+        <!-- Guardrails Execution & Analytics Dashboard -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Guardrails Execution &amp; Analytics</h3>
+              <div class="subtitle">Aggregated L1 + L2 input/output decisions, enforcement modes, and recent blocks/redactions from SQLite spans</div>
+            </div>
+            <button class="btn secondary sm" onclick="loadGuardrailsAnalytics()">Refresh</button>
+          </div>
+          <div id="grKpiGrid" class="kpi-grid" style="grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px;"></div>
+          <div class="split" style="margin-bottom:14px;">
+            <div style="border:1px solid var(--border);border-radius:10px;padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;"><strong>By Template &amp; Enforcement Mode</strong></div>
+              <div id="grTemplateModeBreakdown" class="subtitle">Loading...</div>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:10px;padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;"><strong>Top Triggered Rules / Reasons</strong></div>
+              <div id="grTopReasons" class="subtitle">Loading...</div>
+            </div>
+          </div>
+          <div class="card-header" style="margin-bottom:8px;"><strong>Recent Guardrail Decisions</strong></div>
+          <div style="max-height:300px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr><th>Direction</th><th>Template</th><th>Decision</th><th>Findings / Reasons</th><th>Latency</th><th>Trace</th></tr>
+              </thead>
+              <tbody id="grRecentBody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- Tab 6: Eval Studio -->
@@ -656,6 +708,28 @@
             <label for="evalJudgeModelSelect" class="subtitle" style="margin-left:8px;">Judge LLM:</label>
             <select id="evalJudgeModelSelect" style="min-width:220px;"></select>
             <button class="btn secondary" onclick="saveEvalJudgeConfig()">Save Judge Config</button>
+          </div>
+        </div>
+
+        <!-- Eval Analytics & Insights Dashboard -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Eval Analytics &amp; Quality Insights</h3>
+              <div class="subtitle">Pass rates, online SLA metrics, and per-model / per-agent evaluation breakdown</div>
+            </div>
+            <button class="btn secondary sm" onclick="loadEvalAnalytics()">Refresh</button>
+          </div>
+          <div id="evalKpiGrid" class="kpi-grid" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;"></div>
+          <div class="split" style="margin-bottom:0;">
+            <div style="border:1px solid var(--border);border-radius:10px;padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;"><strong>Online Quality Metric Pass Rates</strong></div>
+              <div id="evalMetricBars" class="subtitle">Loading...</div>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:10px;padding:12px;">
+              <div class="card-header" style="margin-bottom:8px;"><strong>Breakdown by Model &amp; Agent</strong></div>
+              <div id="evalModelAgentBreakdown" class="subtitle">Loading...</div>
+            </div>
           </div>
         </div>
 
@@ -1410,6 +1484,9 @@
       }).join('') || '<tr><td colspan="5" class="subtitle">No matching traces.</td></tr>';
     }
 
+    let wfKeySpansOnly = false;
+    let currentTraceSpans = [];
+
     function copySelectedTraceId() {
       if (selectedTraceId && navigator.clipboard) {
         navigator.clipboard.writeText(selectedTraceId);
@@ -1418,15 +1495,38 @@
       }
     }
 
+    function toggleWaterfallKeyOnly() {
+      wfKeySpansOnly = !wfKeySpansOnly;
+      renderTraceWaterfall();
+    }
+
+    function isNoisySpanName(name) {
+      if (!name) return true;
+      if (name === 'tcp.connect') return true;
+      if (/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)(\s|$)/i.test(name)) return true;
+      if (/^HTTP\s+(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)$/i.test(name)) return true;
+      if (/^(middleware|router)\s+-/i.test(name)) return true;
+      if (/^(dns|net)\./i.test(name)) return true;
+      return false;
+    }
+
     async function loadTraceDetail(traceId) {
       selectedTraceId = traceId;
       renderTracesTable();
       document.getElementById('wfTraceIdLabel').textContent = traceId;
       document.getElementById('copyTraceBtn').style.display = 'inline-flex';
+      document.getElementById('wfFilterBtn').style.display = 'inline-flex';
 
       const res = await fetch(`/v1/console/traces/${traceId}`).then((r) => r.json());
-      const spans = res.spans || [];
+      currentTraceSpans = res.spans || [];
+      renderTraceWaterfall();
+    }
+
+    function renderTraceWaterfall() {
+      const spans = currentTraceSpans || [];
+      const filterBtn = document.getElementById('wfFilterBtn');
       if (spans.length === 0) {
+        filterBtn.style.display = 'none';
         document.getElementById('traceDetail').innerHTML = '<div class="subtitle">No spans recorded.</div>';
         return;
       }
@@ -1437,10 +1537,40 @@
       const uniqueSvcs = [...new Set(spans.map((s) => s.serviceName))];
       const errCount = spans.filter((s) => s.statusCode === 2).length;
 
+      // Filter spans: always hide tcp.connect; when wfKeySpansOnly is enabled, keep semantic/key spans + at least 1 span per service
+      const allById = new Map(spans.map((s) => [s.spanId, s]));
+      let visibleSpans = spans.filter((s) => s.spanName !== 'tcp.connect');
+      if (wfKeySpansOnly) {
+        const keyIds = new Set(
+          visibleSpans
+            .filter((s) => s.statusCode === 2 || !isNoisySpanName(s.spanName))
+            .map((s) => s.spanId)
+        );
+        for (const svc of uniqueSvcs) {
+          const hasSvcKey = visibleSpans.some((s) => s.serviceName === svc && keyIds.has(s.spanId));
+          if (!hasSvcKey) {
+            const svcSpans = visibleSpans.filter((s) => s.serviceName === svc);
+            if (svcSpans.length > 0) {
+              const best = svcSpans.reduce((a, b) => ((b.durationMs || 0) > (a.durationMs || 0) ? b : a));
+              keyIds.add(best.spanId);
+            }
+          }
+        }
+        visibleSpans = visibleSpans.filter((s) => keyIds.has(s.spanId));
+      }
+
+      if (wfKeySpansOnly) {
+        filterBtn.className = 'btn sm';
+        filterBtn.textContent = `Key spans only (${visibleSpans.length}/${spans.length})`;
+      } else {
+        filterBtn.className = 'btn secondary sm';
+        filterBtn.textContent = 'Key spans only';
+      }
+
       const kpis = `
         <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;">
           <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Duration</div><div class="kpi-value" style="font-size:17px;">${totalDuration} ms</div></div>
-          <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Spans</div><div class="kpi-value" style="font-size:17px;">${spans.length}</div></div>
+          <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Spans</div><div class="kpi-value" style="font-size:17px;">${wfKeySpansOnly ? `${visibleSpans.length} / ${spans.length}` : spans.length}</div></div>
           <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Services</div><div class="kpi-value" style="font-size:17px;">${uniqueSvcs.length}</div></div>
           <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Errors</div><div class="kpi-value" style="font-size:17px;">${errCount}</div></div>
         </div>
@@ -1452,13 +1582,23 @@
 
       const ruler = `<div class="wf-ruler"><span>Span (Hierarchy)</span><span>0 ms · ${(totalDuration * 0.25).toFixed(1)} ms · ${(totalDuration * 0.5).toFixed(1)} ms · ${(totalDuration * 0.75).toFixed(1)} ms · ${totalDuration} ms</span></div>`;
 
-      // Build parent->child tree and flatten via DFS so parents always precede children
-      const visibleSpans = spans.filter((s) => s.spanName !== 'tcp.connect');
+      // Build parent->child tree and flatten via DFS; walk up ancestors if intermediate HTTP spans were filtered out
       const byId = new Map(visibleSpans.map((s) => [s.spanId, { ...s, children: [] }]));
+      const findVisibleParent = (span) => {
+        let curId = span.parentSpanId;
+        const seen = new Set();
+        while (curId && !seen.has(curId)) {
+          if (byId.has(curId)) return curId;
+          seen.add(curId);
+          curId = allById.get(curId)?.parentSpanId || null;
+        }
+        return null;
+      };
       const roots = [];
       for (const node of byId.values()) {
-        if (node.parentSpanId && byId.has(node.parentSpanId)) {
-          byId.get(node.parentSpanId).children.push(node);
+        const vp = findVisibleParent(node);
+        if (vp && byId.has(vp)) {
+          byId.get(vp).children.push(node);
         } else {
           roots.push(node);
         }
@@ -1477,17 +1617,21 @@
       for (const r of roots) walk(r, 0);
 
       const rows = ordered.map((s, idx) => {
+        const isErr = s.statusCode === 2;
         const offsetPct = Math.min(98, Math.max(0, ((s.startTimeMs - minStart) / totalDuration) * 100));
         const widthPct = Math.min(100 - offsetPct, Math.max(1.5, ((s.durationMs || 0.1) / totalDuration) * 100));
-        const color = SVC_COLORS[s.serviceName] || '#64748b';
+        const color = isErr ? '#dc2626' : (SVC_COLORS[s.serviceName] || '#64748b');
+        const dotColor = SVC_COLORS[s.serviceName] || '#64748b';
         const indentPx = Math.min(7, s.depth) * 12;
+        const errBadge = isErr ? '<span class="badge err" style="padding:1px 5px;font-size:9.5px;flex-shrink:0;">ERR</span>' : '';
         return `
           <div>
-            <div class="wf-row" onclick="document.getElementById('wf-attr-${idx}').classList.toggle('open')">
-              <div class="wf-label" style="padding-left:${indentPx}px;" title="[${s.serviceName}] ${s.spanName}">
-                <span class="dot" style="background:${color}"></span>
+            <div class="wf-row${isErr ? ' err' : ''}" onclick="document.getElementById('wf-attr-${idx}').classList.toggle('open')">
+              <div class="wf-label" style="padding-left:${indentPx}px;" title="[${s.serviceName}] ${s.spanName}${isErr ? ' (ERROR)' : ''}">
+                <span class="dot" style="background:${dotColor}"></span>
                 <span class="subtitle">${s.serviceName.replace('genai-', '')}</span>
-                <strong class="mono" style="font-size:11px;">${s.spanName}</strong>
+                <strong class="mono" style="font-size:11px;${isErr ? 'color:var(--err-text);' : ''}">${s.spanName}</strong>
+                ${errBadge}
               </div>
               <div class="wf-track">
                 <div class="wf-bar" style="left:${offsetPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;background:${color};"></div>
@@ -1505,10 +1649,70 @@
 
     /* Guardrails Studio */
     async function loadTemplates() {
-      const res = await fetch('/v1/guardrails/templates?includeBaseline=true').then((r) => r.json());
+      const [tplRes, modelsRes, grCfg] = await Promise.all([
+        fetch('/v1/guardrails/templates?includeBaseline=true').then((r) => r.json()),
+        fetch('/v1/models').then((r) => r.json()),
+        fetch('/v1/guardrails/config').then((r) => r.json()).catch(() => ({})),
+      ]);
       const sel = document.getElementById('tplSelect');
-      sel.innerHTML = (res.data || []).map((t) => `<option value="${t.name}">${t.name}${t.mandatory ? ' (mandatory baseline)' : ''}</option>`).join('');
-      await loadTemplateDetail();
+      sel.innerHTML = (tplRes.data || []).map((t) => `<option value="${t.name}">${t.name}${t.mandatory ? ' (mandatory baseline)' : ''}</option>`).join('');
+      const readyModels = (modelsRes.data || []).filter((m) => m.configured);
+      const grSel = document.getElementById('grJudgeModelSelect');
+      grSel.innerHTML = readyModels.map((m) => `<option value="${m.id}">${m.id}</option>`).join('');
+      if (grCfg.llmJudgeModel) grSel.value = grCfg.llmJudgeModel;
+      document.getElementById('grJudgeEnabledCheck').checked = grCfg.enabled !== false;
+      await Promise.all([loadTemplateDetail(), loadGuardrailsAnalytics()]);
+    }
+    async function loadGuardrailsAnalytics() {
+      const data = await fetch('/v1/console/guardrails-analytics').then((r) => r.json()).catch(() => null);
+      if (!data) return;
+      const t = data.totals || {};
+      document.getElementById('grKpiGrid').innerHTML = `
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Total Checks</div><div class="kpi-value" style="font-size:18px;">${t.totalChecks ?? 0}</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Allowed</div><div class="kpi-value" style="font-size:18px;color:var(--ok-text);">${t.allowCount ?? 0}</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Redacted (PII)</div><div class="kpi-value" style="font-size:18px;color:var(--warn-text);">${t.redactCount ?? 0}</div><div class="subtitle">${t.redactRatePct ?? 0}%</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Blocked</div><div class="kpi-value" style="font-size:18px;color:var(--err-text);">${t.blockCount ?? 0}</div><div class="subtitle">${t.blockRatePct ?? 0}% block rate</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">L2 LLM Judge</div><div class="kpi-value" style="font-size:18px;">${t.l2JudgeCalls ?? 0}</div><div class="subtitle">${t.l2Violations ?? 0} violations</div></div>
+      `;
+
+      const tplRows = (data.byTemplate || []).map((x) => `
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <span class="mono"><strong>${x.template}</strong></span>
+          <span><span class="badge ok">allow ${x.allow}</span> <span class="badge warn">redact ${x.redact}</span> <span class="badge err">block ${x.block}</span></span>
+        </div>
+      `).join('') || '<div class="subtitle">No template evaluations yet.</div>';
+      const modeBadges = (data.byMode || []).map((m) => `<span class="badge blue">${m.mode}: ${m.count}</span>`).join(' ') || '<span class="subtitle">No gateway events yet.</span>';
+      document.getElementById('grTemplateModeBreakdown').innerHTML = tplRows + `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">${modeBadges}</div>`;
+
+      const reasons = data.topReasons || [];
+      document.getElementById('grTopReasons').innerHTML = reasons.map((r) => `
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <span style="font-size:12px;">${r.reason}</span>
+          <span class="badge warn">${r.count}</span>
+        </div>
+      `).join('') || '<div class="subtitle">No rules triggered yet.</div>';
+
+      document.getElementById('grRecentBody').innerHTML = (data.recentEvents || []).map((ev) => {
+        const cls = ev.decision === 'block' ? 'err' : ev.decision === 'redact' ? 'warn' : 'ok';
+        return `
+          <tr>
+            <td><span class="badge">${ev.direction}</span></td>
+            <td class="mono">${ev.template}</td>
+            <td><span class="badge ${cls}">${ev.decision}</span></td>
+            <td class="subtitle">${ev.reasons || (ev.findingsCount ? `${ev.findingsCount} finding(s)` : 'clean')}</td>
+            <td class="mono">${ev.durationMs} ms</td>
+            <td><button class="btn secondary sm" onclick="inspectTurnTrace('${ev.traceId}')">${ev.traceId.slice(0, 10)}…</button></td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="6" class="subtitle">No guardrail evaluations recorded yet.</td></tr>';
+    }
+    async function saveGuardrailConfig() {
+      const enabled = document.getElementById('grJudgeEnabledCheck').checked;
+      const llmJudgeModel = document.getElementById('grJudgeModelSelect').value;
+      const res = await fetch('/v1/guardrails/config', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, llmJudgeModel }),
+      });
+      document.getElementById('grJudgeStatus').textContent = res.ok ? `Saved (${enabled ? 'ON: ' + llmJudgeModel : 'OFF'})` : 'Save failed';
     }
     async function loadTemplateDetail() {
       const name = document.getElementById('tplSelect').value;
@@ -1531,10 +1735,12 @@
     async function testGuardrail() {
       const text = document.getElementById('grTestInput').value;
       const template = document.getElementById('tplSelect').value || 'default';
+      const judgeModel = document.getElementById('grJudgeModelSelect').value;
       const res = await fetch('/v1/guardrails/evaluate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, direction: 'input', guardrails: { template } }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, direction: 'input', guardrails: { template, judgeModel } }),
       }).then((r) => r.json());
       document.getElementById('grTestResult').textContent = JSON.stringify(res, null, 2);
+      setTimeout(() => loadGuardrailsAnalytics(), 600);
     }
 
     /* Eval Studio */
@@ -1592,16 +1798,58 @@
       document.getElementById('dsStatus').textContent = `Completed: ${res.passedCases}/${res.totalCases} passed (passRate: ${res.passRate})`;
       await loadEvalRuns();
     }
+    async function loadEvalAnalytics() {
+      const data = await fetch('/v1/console/eval-analytics').then((r) => r.json()).catch(() => null);
+      if (!data) return;
+      const t = data.totals || {};
+      document.getElementById('evalKpiGrid').innerHTML = `
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Total Eval Runs</div><div class="kpi-value" style="font-size:18px;">${t.totalRuns ?? 0}</div><div class="subtitle">${t.onlineCount ?? 0} online · ${t.offlineCount ?? 0} offline</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Overall Pass Rate</div><div class="kpi-value" style="font-size:18px;color:${(t.passRatePct ?? 0) >= 80 ? 'var(--ok-text)' : 'var(--warn-text)'};">${t.passRatePct ?? 0}%</div><div class="subtitle">${t.passedCount ?? 0} pass · ${t.failedCount ?? 0} fail</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Avg Score</div><div class="kpi-value" style="font-size:18px;">${t.avgScore ?? 0}</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Avg Online Latency</div><div class="kpi-value" style="font-size:18px;">${t.avgOnlineLatencyMs ?? 0} ms</div></div>
+      `;
+
+      document.getElementById('evalMetricBars').innerHTML = (data.onlineMetrics || []).map((m) => `
+        <div style="margin-bottom:10px;">
+          <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+            <span class="mono" style="font-size:12px;">${m.metric}</span>
+            <span class="subtitle">${m.passed}/${m.total} (${m.passRatePct}%)</span>
+          </div>
+          <div style="height:8px;background:var(--surface-subtle);border-radius:4px;overflow:hidden;">
+            <div style="height:100%;width:${m.passRatePct}%;background:${m.passRatePct >= 80 ? 'var(--ok-text)' : 'var(--warn-text)'};"></div>
+          </div>
+        </div>
+      `).join('') || '<div class="subtitle">No online eval metrics yet.</div>';
+
+      const modelRows = (data.byModel || []).map((m) => `
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <span class="mono" style="font-size:12px;">${m.model}</span>
+          <span><span class="badge">${m.runs} runs</span> <span class="badge ${m.passRatePct >= 80 ? 'ok' : 'warn'}">${m.passRatePct}% (avg ${m.avgScore})</span></span>
+        </div>
+      `).join('') || '<div class="subtitle">No model data yet.</div>';
+      const agentRows = (data.byAgent || []).slice(0, 6).map((a) => `
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <span class="mono" style="font-size:12px;">${a.agentId}</span>
+          <span class="badge ${a.passRatePct >= 80 ? 'ok' : 'warn'}">${a.passed}/${a.runs} pass</span>
+        </div>
+      `).join('');
+      document.getElementById('evalModelAgentBreakdown').innerHTML = modelRows + (agentRows ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">${agentRows}</div>` : '');
+    }
+
     async function loadEvalRuns() {
-      const res = await fetch('/v1/eval/runs').then((r) => r.json());
+      const [res] = await Promise.all([
+        fetch('/v1/eval/runs').then((r) => r.json()),
+        loadEvalAnalytics(),
+      ]);
       document.getElementById('evalRunsList').innerHTML = (res.data || []).map((r) => {
         const judgeBadge = r.judgeModel ? `<span class="badge blue">Judge: ${r.judgeModel}</span>` : '';
         const judgeNote = r.judgeReason ? `<div class="subtitle" style="margin-top:4px;">Judge: ${r.judgeReason}</div>` : '';
+        const traceBtn = r.targetTraceId ? `<button class="btn secondary sm" style="margin-left:8px;" onclick="inspectTurnTrace('${r.targetTraceId}')">Trace</button>` : '';
         return `
           <div class="card" style="margin-bottom:10px;padding:12px;background:var(--surface-subtle);">
             <div class="row" style="justify-content:space-between;margin-bottom:4px;">
               <div><strong>[${r.mode}] ${r.dataset || r.agentId || 'online'}</strong> ${judgeBadge}</div>
-              <span class="badge ${r.passed ? 'ok' : 'err'}">${r.passed ? 'PASS' : 'FAIL'} (${r.passRate ?? r.score})</span>
+              <div><span class="badge ${r.passed ? 'ok' : 'err'}">${r.passed ? 'PASS' : 'FAIL'} (${r.passRate ?? r.overallScore ?? r.score ?? '-'})</span>${traceBtn}</div>
             </div>
             <div class="mono subtitle">model=${r.model} | runId=${r.runId}</div>
             ${judgeNote}

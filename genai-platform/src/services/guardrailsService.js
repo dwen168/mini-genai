@@ -25,6 +25,29 @@ app.get('/health', (_req, res) => {
   });
 });
 
+app.get('/v1/guardrails/config', (_req, res) => {
+  res.json({
+    enabled: config.guardrails.enabled,
+    llmJudgeModel: config.guardrails.llmJudgeModel,
+    maxPromptChars: config.guardrails.maxPromptChars,
+  });
+});
+
+app.put('/v1/guardrails/config', (req, res) => {
+  const { enabled, llmJudgeModel, maxPromptChars } = req.body || {};
+  if (typeof enabled === 'boolean') config.guardrails.enabled = enabled;
+  if (llmJudgeModel) config.guardrails.llmJudgeModel = String(llmJudgeModel);
+  if (maxPromptChars !== undefined && Number(maxPromptChars) > 0) {
+    config.guardrails.maxPromptChars = Number(maxPromptChars);
+  }
+  res.json({
+    saved: true,
+    enabled: config.guardrails.enabled,
+    llmJudgeModel: config.guardrails.llmJudgeModel,
+    maxPromptChars: config.guardrails.maxPromptChars,
+  });
+});
+
 app.get('/v1/guardrails/templates', (req, res) => {
   const includeBaseline = req.query.includeBaseline === 'true';
   res.json({

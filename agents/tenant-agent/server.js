@@ -1,3 +1,4 @@
+import '@mini-genai/sdk/otel';
 import express from 'express';
 import cors from 'cors';
 import { createGenAIClient } from '@mini-genai/sdk';

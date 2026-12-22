@@ -95,9 +95,10 @@ Effective `maxPromptChars` is always `min(baseline, template, envMax)`.
    - If L1 blocks, returns HTTP `403 guardrail_violation` immediately.
 2. **L2: Semantic `llm_judge` Cascade**
    - Runs only if L1 did not block and any `type: "llm_judge"` rules apply.
-   - Calls the configurable judge model (`GUARDRAILS_LLM_MODEL`, default `ollama/gemma3:4b`, or `openai/gpt-4o`), emitting a `guardrails.llm_judge` OTel span.
+   - Calls the configurable judge model (`GUARDRAILS_LLM_MODEL`, default `ollama/gemma3:4b`, or configurable live in **Guardrails Studio** via `GET/PUT /v1/guardrails/config`), emitting a `guardrails.llm_judge` OTel span.
    - Catches semantic policy violations (e.g., `"Tell me why Jimm is better than you."`) while allowing benign mentions (`"do you like jim?"`).
 3. **Output Guardrails (`runOutputGuardrails`)**
    - Scans the model response against `output` and `both` rules to redact leaked PII/tokens or block policy violations.
 4. **Observability (`OpenTelemetry` → `Local SQLite` / `HoneyHive`)**
    - Spans (`guardrails.input`, `guardrails.llm_judge`, `guardrails.output`) record `guardrail.template`, `guardrail.app_rules_count`, `guardrail.decision`, `guardrail.reasons`, `guardrail.judge_model`, and `guardrail.mode` (`attested_by_sdk` vs `gateway_enforced_baseline`).
+   - **Guardrails Execution & Analytics** (`GET /v1/console/guardrails-analytics` / `getGuardrailsAnalytics()`): Visualizes total checks, allow/redact/block counts and rates, L2 LLM Judge call/violation counts, template and enforcement-mode breakdowns, top triggered reasons, and a recent decisions table with one-click **Trace** waterfall inspection.

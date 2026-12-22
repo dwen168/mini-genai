@@ -249,8 +249,8 @@ Records every request processed by `genai-gateway` (succeeded, guardrail-blocked
 
 | Table | Primary Writers | Primary Readers |
 | :--- | :--- | :--- |
-| `spans` | `genai-otel-collector` (`otelCollectorService.js`); direct fallback via `instrumentation.js` | `genai-gateway` (Console `/v1/console/traces`, `/v1/console/sessions`, `/v1/console/sessions/:sessionId`) |
-| `eval_runs` | `genai-eval` (`evalService.js`) | `genai-eval`, Admin Console Eval Studio |
+| `spans` | `genai-otel-collector` (`otelCollectorService.js`); direct fallback via `instrumentation.js` | `genai-gateway` (Console `/v1/console/traces`, `/v1/console/sessions`, `/v1/console/sessions/:sessionId`, `getGuardrailsAnalytics()`) |
+| `eval_runs` | `genai-eval` (`evalService.js`) | `genai-eval`, `genai-gateway` (`getEvalAnalytics()`), Admin Console Eval Studio |
 | `agent_registry` | `genai-registry` (`registryService.js`), `seedDefaultAgents` on startup | `genai-registry` (CM `/v1/registry/resolve`, Console Agent Registry) |
 | `tenant_quotas` | `genai-gateway` (FinOps admin endpoints), `__default__` seed on startup | `genai-gateway` (`checkAndConsumeDailyQuota`, `listTenantFinOpsSummary`) |
 | `tenant_usage_daily` | `genai-gateway` (pre-LLM quota increment, post-LLM token/cost update, reset endpoint) | `genai-gateway` (quota enforcement, Console FinOps dashboard) |

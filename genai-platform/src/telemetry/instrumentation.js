@@ -92,8 +92,11 @@ const sdk = new NodeSDK({
             url.startsWith('/v1/console') ||
             url.startsWith('/v1/models') ||
             url.startsWith('/v1/guardrails/templates') ||
+            url.startsWith('/v1/guardrails/config') ||
             url.startsWith('/v1/eval/datasets') ||
             url.startsWith('/v1/eval/runs') ||
+            url.startsWith('/v1/eval/config') ||
+            url.startsWith('/v1/proxy/providers') ||
             url.startsWith('/v1/finops') ||
             url.startsWith('/v1/registry/agents')
           );

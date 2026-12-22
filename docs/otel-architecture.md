@@ -25,7 +25,7 @@ When `getNodeAutoInstrumentations()` initializes, it wraps Node.js's `http`, `ex
 - `genai-eval` (`:4003`)
 - `genai-registry` (`:4006`)
 
-Standalone agents under `agents/` do not load `--import` directly; instead, they forward the incoming `traceparent` header into `@mini-genai/sdk` (and to downstream A2A sub-agents), so all platform calls triggered by an agent or sub-agent stay attached to the same `traceId`.
+Standalone agents under `agents/` import [`@mini-genai/sdk/otel`](../sdk/src/otel.js) as their first statement before `express` is loaded. This initializes `NodeSDK` with OTLP/HTTP export to `genai-otel-collector` (`:4318`) and auto-instruments incoming `http`/`express` requests and outgoing `fetch` calls, automatically extracting and propagating `traceparent` across CM → Agent → A2A Sub-Agents → Gateway.
 
 ---
 
@@ -89,7 +89,7 @@ Trace (traceId)
 
 To faithfully simulate a production OTel Collector pipeline without requiring Docker or a HoneyHive API key:
 
-1. **OTLP Batch Export from Microservices**: [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) configures `BatchSpanProcessor` + `OTLPTraceExporter` (`http://localhost:4318/v1/traces`) on all 6 instrumented microservices (`genai-cm`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`, `genai-registry`), ignoring `/v1/traces` itself to prevent self-tracing loops. Microservices do **not** write directly to SQLite `spans`.
+1. **OTLP Batch Export from Services & Agents**: [instrumentation.js](../genai-platform/src/telemetry/instrumentation.js) configures `BatchSpanProcessor` + `OTLPTraceExporter` (`http://localhost:4318/v1/traces`) on all 6 instrumented microservices (`genai-cm`, `genai-gateway`, `genai-guardrails`, `genai-llm-proxy`, `genai-eval`, `genai-registry`), and [`@mini-genai/sdk/otel`](../sdk/src/otel.js) configures the same OTLP/HTTP export for all 7 standalone agents under `agents/`, ignoring `/v1/traces` itself to prevent self-tracing loops. Services and agents do **not** write directly to SQLite `spans`.
 2. **Local OTel Collector (`genai-otel-collector`, Port `4318`)**: [otelCollectorService.js](../genai-platform/src/services/otelCollectorService.js) runs uninstrumented as the centralized OTLP/HTTP receiver (`POST /v1/traces`), decodes `resourceSpans` / `scopeSpans` / `spans`, and persists them to SQLite `spans` via [localDb.js](../genai-platform/src/db/localDb.js) (while optionally forwarding to HoneyHive when `HONEYHIVE_API_KEY` is set).
 3. **Platform Console UI (`http://localhost:4000/`)**:
    - **Traces & Waterfall** (`/v1/console/traces` & `/v1/console/traces/:traceId`): Renders the proportional distributed span waterfall across all 6 services.
@@ -137,7 +137,7 @@ flowchart LR
 3. `agents/tenant-agent` (uninstrumented) reads `req.header('traceparent')` and passes it into `@mini-genai/sdk`, which forwards `traceparent` to `genai-guardrails` (`:4001`) and `genai-gateway` (`:4000`), which in turn forwards it to `genai-llm-proxy` (`:4002`) and async `genai-eval` (`:4003`).
 
 ### Step 3: Batch Export Over OTLP/HTTP JSON (`:4318/v1/traces`)
-Each of the 6 instrumented microservices buffers finished spans in `BatchSpanProcessor` (`scheduledDelayMillis: 400`) and sends an **OTLP/HTTP JSON** `ExportTraceServiceRequest` to `http://localhost:4318/v1/traces`:
+Each of the 6 instrumented platform microservices and 7 standalone agents buffers finished spans in `BatchSpanProcessor` (`scheduledDelayMillis: 400`) and sends an **OTLP/HTTP JSON** `ExportTraceServiceRequest` to `http://localhost:4318/v1/traces`:
 
 ```json
 {
@@ -179,6 +179,6 @@ Each of the 6 instrumented microservices buffers finished spans in `BatchSpanPro
 3. `insertSpans(rows)` writes every span into `genai-platform/data/platform.db` (`spans` table, indexed on `trace_id`, `session_id`, and `created_at`).
 
 ### Step 5: Reconstructing Views in Admin Console (`:4000`)
-- **Hierarchical Trace Waterfall** (`GET /v1/console/traces/:traceId`): Groups all rows sharing `trace_id` and builds a parent→child tree via `span_id` and `parent_span_id`.
+- **Hierarchical Trace Waterfall** (`GET /v1/console/traces/:traceId`): Groups all rows sharing `trace_id` and builds a parent→child tree via `span_id` and `parent_span_id`. Highlights error spans (`statusCode === 2`) with a red row tint, red timeline bar, and `ERR` badge. Includes a **Key spans only** toggle button to filter out low-level HTTP verb/network spans (`GET`/`POST`/`middleware`/`router`) while preserving error spans, keeping at least one key span per participating service, and re-parenting surviving spans to their nearest visible ancestor. (Console config endpoints `/v1/proxy/providers`, `/v1/eval/config`, and `/v1/guardrails/config` are ignored in `instrumentation.js` to avoid page-refresh trace noise.)
 - **Multi-Turn Session Journey & Animation** (`GET /v1/console/sessions/:sessionId`): Queries `WHERE session_id = 'web-a1b2c3d4'` to gather every `trace_id` (Turn #1, Turn #2, ...) belonging to that chat session, linking business conversations directly to underlying microservice traces and JSON logs.
 

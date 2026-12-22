@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { trace } from '@opentelemetry/api';
 
 /**
  * Loads an app's declarative guardrail rules JSON file:
@@ -36,6 +37,13 @@ export class GenAIPlatformClient {
   }
 
   async _request(path, options = {}, targetBaseUrl = this.baseUrl) {
+    const customHeaders = { ...(options.headers || {}) };
+    // When OTel auto-instrumentation is active, undici injects traceparent automatically;
+    // passing a manual traceparent header would create a duplicate comma-separated header.
+    if (trace.getActiveSpan()) {
+      delete customHeaders.traceparent;
+      delete customHeaders.TRACEPARENT;
+    }
     const res = await fetch(`${targetBaseUrl}${path}`, {
       ...options,
       headers: {
@@ -43,7 +51,7 @@ export class GenAIPlatformClient {
         'x-business-unit': this.tenant.businessUnit,
         'x-client-id': this.tenant.clientId,
         'x-workspace-id': this.tenant.workspaceId,
-        ...(options.headers || {}),
+        ...customHeaders,
       },
     });
     const data = await res.json();

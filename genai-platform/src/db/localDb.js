@@ -835,3 +835,200 @@ export function getFinOpsAnalytics() {
     hourlyTrend,
   };
 }
+
+export function getEvalAnalytics() {
+  const db = getDb();
+  const rows = db.prepare(`
+    SELECT run_id, mode, dataset, model, target_trace_id, passed, score, summary_json, created_at
+    FROM eval_runs
+    ORDER BY created_at DESC
+    LIMIT 500
+  `).all();
+
+  let onlineCount = 0;
+  let offlineCount = 0;
+  let passedCount = 0;
+  let scoreSum = 0;
+  let latencySum = 0;
+  let latencyCount = 0;
+
+  const metricStats = {
+    non_empty: { pass: 0, total: 0 },
+    no_pii_leakage: { pass: 0, total: 0 },
+    latency_within_sla: { pass: 0, total: 0 },
+  };
+  const byModelMap = new Map();
+  const byAgentMap = new Map();
+
+  for (const r of rows) {
+    let summary = {};
+    try { summary = JSON.parse(r.summary_json || '{}'); } catch {}
+    if (r.mode === 'online') onlineCount += 1;
+    else offlineCount += 1;
+    if (r.passed) passedCount += 1;
+    scoreSum += Number(r.score || 0);
+
+    if (typeof summary.latencyMs === 'number') {
+      latencySum += summary.latencyMs;
+      latencyCount += 1;
+    }
+
+    if (summary.metrics && typeof summary.metrics === 'object') {
+      for (const key of Object.keys(metricStats)) {
+        if (summary.metrics[key] !== undefined) {
+          metricStats[key].total += 1;
+          if (summary.metrics[key]) metricStats[key].pass += 1;
+        }
+      }
+    }
+
+    const modelKey = r.model || 'unknown';
+    const mEntry = byModelMap.get(modelKey) || { model: modelKey, runs: 0, passed: 0, scoreSum: 0 };
+    mEntry.runs += 1;
+    if (r.passed) mEntry.passed += 1;
+    mEntry.scoreSum += Number(r.score || 0);
+    byModelMap.set(modelKey, mEntry);
+
+    const agentKey = summary.agentId || (r.mode === 'offline' ? `dataset:${r.dataset || 'default'}` : 'unknown');
+    const aEntry = byAgentMap.get(agentKey) || { agentId: agentKey, runs: 0, passed: 0, scoreSum: 0 };
+    aEntry.runs += 1;
+    if (r.passed) aEntry.passed += 1;
+    aEntry.scoreSum += Number(r.score || 0);
+    byAgentMap.set(agentKey, aEntry);
+  }
+
+  const totalRuns = rows.length;
+  return {
+    totals: {
+      totalRuns,
+      passedCount,
+      failedCount: totalRuns - passedCount,
+      passRatePct: totalRuns ? Number(((passedCount / totalRuns) * 100).toFixed(1)) : 0,
+      avgScore: totalRuns ? Number((scoreSum / totalRuns).toFixed(2)) : 0,
+      onlineCount,
+      offlineCount,
+      avgOnlineLatencyMs: latencyCount ? Math.round(latencySum / latencyCount) : 0,
+    },
+    onlineMetrics: Object.entries(metricStats).map(([metric, s]) => ({
+      metric,
+      passed: s.pass,
+      total: s.total,
+      passRatePct: s.total ? Number(((s.pass / s.total) * 100).toFixed(1)) : 0,
+    })),
+    byModel: Array.from(byModelMap.values())
+      .map((m) => ({
+        model: m.model,
+        runs: m.runs,
+        passed: m.passed,
+        passRatePct: Number(((m.passed / m.runs) * 100).toFixed(1)),
+        avgScore: Number((m.scoreSum / m.runs).toFixed(2)),
+      }))
+      .sort((a, b) => b.runs - a.runs),
+    byAgent: Array.from(byAgentMap.values())
+      .map((a) => ({
+        agentId: a.agentId,
+        runs: a.runs,
+        passed: a.passed,
+        passRatePct: Number(((a.passed / a.runs) * 100).toFixed(1)),
+        avgScore: Number((a.scoreSum / a.runs).toFixed(2)),
+      }))
+      .sort((a, b) => b.runs - a.runs),
+  };
+}
+
+export function getGuardrailsAnalytics() {
+  const db = getDb();
+  const grSpans = db.prepare(`
+    SELECT trace_id, span_name, session_id, duration_ms, attributes_json, created_at
+    FROM spans
+    WHERE span_name IN ('guardrails.input', 'guardrails.output', 'guardrails.llm_judge')
+    ORDER BY start_time_ms DESC
+    LIMIT 500
+  `).all();
+
+  let totalChecks = 0;
+  let allowCount = 0;
+  let redactCount = 0;
+  let blockCount = 0;
+  let l2JudgeCalls = 0;
+  let l2Violations = 0;
+
+  const byTemplateMap = new Map();
+  const reasonMap = new Map();
+  const recentEvents = [];
+
+  for (const s of grSpans) {
+    let attrs = {};
+    try { attrs = JSON.parse(s.attributes_json || '{}'); } catch {}
+
+    if (s.span_name === 'guardrails.llm_judge') {
+      l2JudgeCalls += 1;
+      if (attrs['guardrail.judge_violation']) l2Violations += 1;
+      continue;
+    }
+
+    totalChecks += 1;
+    const decision = attrs['guardrail.decision'] || 'allow';
+    if (decision === 'block') blockCount += 1;
+    else if (decision === 'redact') redactCount += 1;
+    else allowCount += 1;
+
+    const template = attrs['guardrail.template'] || 'default';
+    const tEntry = byTemplateMap.get(template) || { template, total: 0, allow: 0, redact: 0, block: 0 };
+    tEntry.total += 1;
+    if (decision === 'block') tEntry.block += 1;
+    else if (decision === 'redact') tEntry.redact += 1;
+    else tEntry.allow += 1;
+    byTemplateMap.set(template, tEntry);
+
+    const reasonsStr = attrs['guardrail.reasons'] || '';
+    if (reasonsStr) {
+      for (const part of String(reasonsStr).split(';').map((x) => x.trim()).filter(Boolean)) {
+        reasonMap.set(part, (reasonMap.get(part) || 0) + 1);
+      }
+    }
+
+    if (recentEvents.length < 25) {
+      recentEvents.push({
+        traceId: s.trace_id,
+        sessionId: s.session_id,
+        direction: s.span_name === 'guardrails.output' ? 'output' : 'input',
+        template,
+        decision,
+        findingsCount: Number(attrs['guardrail.findings_count'] || 0),
+        reasons: reasonsStr,
+        durationMs: s.duration_ms,
+        createdAt: s.created_at,
+      });
+    }
+  }
+
+  const modeRows = db.prepare(`
+    SELECT
+      CASE WHEN guardrail_mode = '' THEN 'unknown' ELSE guardrail_mode END AS mode,
+      COUNT(*) AS count
+    FROM usage_events
+    GROUP BY mode
+    ORDER BY count DESC
+  `).all();
+
+  return {
+    totals: {
+      totalChecks,
+      allowCount,
+      redactCount,
+      blockCount,
+      blockRatePct: totalChecks ? Number(((blockCount / totalChecks) * 100).toFixed(1)) : 0,
+      redactRatePct: totalChecks ? Number(((redactCount / totalChecks) * 100).toFixed(1)) : 0,
+      l2JudgeCalls,
+      l2Violations,
+    },
+    byTemplate: Array.from(byTemplateMap.values()).sort((a, b) => b.total - a.total),
+    byMode: modeRows,
+    topReasons: Array.from(reasonMap.entries())
+      .map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10),
+    recentEvents,
+  };
+}

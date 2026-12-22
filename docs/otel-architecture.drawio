@@ -15,7 +15,7 @@
           <mxGeometry x="40" y="80" width="350" height="430" as="geometry" />
         </mxCell>
 
-        <mxCell id="node-cmd" value="5 Platform Microservices (startAll.js)&#xa;OTEL_SERVICE_NAME=&lt;svc&gt; node --import&#xa;./src/telemetry/instrumentation.js src/services/*.js&#xa;• genai-cm (:4004) | genai-gateway (:4000)&#xa;• genai-guardrails (:4001) | genai-llm-proxy (:4002)&#xa;• genai-eval (:4003)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="boot-group">
+        <mxCell id="node-cmd" value="6 Platform Microservices (startAll.js)&#xa;OTEL_SERVICE_NAME=&lt;svc&gt; node --import&#xa;./src/telemetry/instrumentation.js src/services/*.js&#xa;• genai-cm (:4004) | genai-gateway (:4000)&#xa;• genai-guardrails (:4001) | genai-llm-proxy (:4002)&#xa;• genai-eval (:4003) | genai-registry (:4006)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="boot-group">
           <mxGeometry x="20" y="45" width="310" height="105" as="geometry" />
         </mxCell>
 
@@ -40,7 +40,7 @@
           <mxGeometry x="470" y="80" width="910" height="430" as="geometry" />
         </mxCell>
 
-        <mxCell id="cm-span" value="[genai-cm :4004] cm.conversation_turn (Root Span, creates traceId)&#xa;cm.session_id, cm.channel, cm.intent, cm.routed_agent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#3b0764;" vertex="1" parent="runtime-group">
+        <mxCell id="cm-span" value="[genai-cm :4004] cm.conversation_turn (Root Span, creates traceId)&#xa;cm.session_id, cm.channel, cm.routed_agent, cm.registry_resolved" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontStyle=1;fontSize=11;fontColor=#3b0764;" vertex="1" parent="runtime-group">
           <mxGeometry x="30" y="45" width="440" height="54" as="geometry" />
         </mxCell>
 
@@ -48,7 +48,7 @@
           <mxGeometry x="590" y="45" width="290" height="54" as="geometry" />
         </mxCell>
 
-        <mxCell id="agent-hop" value="Standalone Agents in agents/ (tenant, polish, calculator, stock-advisor + A2A sub-agents)&#xa;Receives W3C traceparent from CM; forwards traceparent via @mini-genai/sdk &amp; A2A HTTP calls" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+        <mxCell id="agent-hop" value="Standalone Agents in agents/ (tenant, polish, calculator, stock-advisor + A2A sub-agents)&#xa;Imports @mini-genai/sdk/otel: auto-instruments HTTP/fetch, emits agent spans to :4318 &amp; propagates traceparent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;fontStyle=1;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
           <mxGeometry x="30" y="145" width="850" height="52" as="geometry" />
         </mxCell>
 
@@ -60,7 +60,7 @@
           <mxGeometry x="330" y="245" width="255" height="88" as="geometry" />
         </mxCell>
 
-        <mxCell id="eval-span" value="[genai-eval :4003]&#xa;eval.online (Async sidecar)&#xa;• eval.score, eval.passed&#xa;• eval.judge_mode (heuristic/llm)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+        <mxCell id="eval-span" value="[genai-eval :4003]&#xa;eval.online (Async sidecar)&#xa;• eval.overall_score, eval.passed&#xa;• eval.mode, eval.target_trace_id" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
           <mxGeometry x="635" y="245" width="245" height="88" as="geometry" />
         </mxCell>
 
@@ -101,7 +101,7 @@
           <mxGeometry x="430" y="50" width="310" height="100" as="geometry" />
         </mxCell>
 
-        <mxCell id="console-ui" value="Platform Console UI (:4000)&#xa;• Traces &amp; Proportional Waterfall&#xa;• Session Flow Animation (spans + turns)&#xa;• FinOps / Guardrails / Eval / Registry" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
+        <mxCell id="console-ui" value="Platform Console UI (:4000)&#xa;• Traces Waterfall (+ Key spans only filter)&#xa;• Session Flow Animation (rebuilt from spans)&#xa;• FinOps / Guardrails / Eval / Registry" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="export-group">
           <mxGeometry x="830" y="50" width="270" height="100" as="geometry" />
         </mxCell>
 

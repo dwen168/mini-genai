@@ -36,4 +36,5 @@ All offline and online runs are persisted in local **SQLite** (`genai-platform/d
 
 - **Eval Studio UI (`http://localhost:4000/`)**:
   - Toggle **Enable LLM-as-a-Judge** and choose any configured **Judge LLM** (`GET / PUT /v1/eval/config`).
-  - Edit `chatbot-golden.json`, trigger Offline Eval runs, and inspect Offline + Async Online Eval scores and Judge rationales.
+  - **Eval Analytics & Quality Insights** (`GET /v1/console/eval-analytics` / `getEvalAnalytics()`): Displays total runs, overall pass rate, average score, average online latency, online metric pass-rate bars (`non_empty`, `no_pii_leakage`, `latency_within_sla`), and per-model / per-agent breakdowns.
+  - Edit `chatbot-golden.json`, trigger Offline Eval runs, inspect Offline + Async Online Eval scores and Judge rationales, and jump directly to the associated Trace Waterfall via the **Trace** button.

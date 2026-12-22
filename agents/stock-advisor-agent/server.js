@@ -1,3 +1,4 @@
+import '@mini-genai/sdk/otel';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,12 +57,11 @@ function extractTicker(text) {
   return 'AAPL';
 }
 
-async function callSubAgent(url, payload, traceparent) {
+async function callSubAgent(url, payload) {
   const res = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(traceparent ? { traceparent } : {}),
     },
     body: JSON.stringify(payload),
   });

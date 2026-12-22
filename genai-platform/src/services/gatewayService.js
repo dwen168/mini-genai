@@ -17,6 +17,8 @@ import {
   resetTenantDailyUsage,
   recordUsageEvent,
   getFinOpsAnalytics,
+  getEvalAnalytics,
+  getGuardrailsAnalytics,
 } from '../db/localDb.js';
 import { verifyGuardrailToken } from '../security/attestation.js';
 
@@ -131,6 +133,27 @@ app.post('/v1/guardrails/evaluate', async (req, res) => {
   }
 });
 
+app.get('/v1/guardrails/config', async (_req, res) => {
+  try {
+    const result = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/config`);
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Guardrails service unreachable: ${err.message}` } });
+  }
+});
+
+app.put('/v1/guardrails/config', async (req, res) => {
+  try {
+    const result = await forwardJson(`${GUARDRAILS_URL}/v1/guardrails/config`, {
+      method: 'PUT',
+      body: JSON.stringify(req.body || {}),
+    });
+    res.status(result.status).json(result.data);
+  } catch (err) {
+    res.status(502).json({ error: { message: `Guardrails service unreachable: ${err.message}` } });
+  }
+});
+
 app.post('/v1/eval/offline', async (req, res) => {
   try {
     const result = await forwardJson(`${EVAL_URL}/v1/eval/offline`, {
@@ -201,6 +224,14 @@ app.get('/v1/eval/runs', async (_req, res) => {
   } catch (err) {
     res.status(502).json({ error: { message: `Eval service unreachable: ${err.message}` } });
   }
+});
+
+app.get('/v1/console/eval-analytics', (_req, res) => {
+  res.json(getEvalAnalytics());
+});
+
+app.get('/v1/console/guardrails-analytics', (_req, res) => {
+  res.json(getGuardrailsAnalytics());
 });
 
 // Console APIs: live service health + local SQLite trace explorer

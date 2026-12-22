@@ -10,7 +10,7 @@ A lightweight, centralised GenAI platform demo with **7 shared PaaS services** (
   - `genai-llm-proxy` (`:4002`) — Model router for Ollama (auto-discovered), OpenAI, Google Gemini, and `mock/demo` (protected by `x-platform-internal-token`)
   - `genai-eval` (`:4003`) — Offline & Online Evaluation service (with optional LLM-as-a-Judge)
   - `genai-otel-collector` (`:4318`) — Local OTLP/HTTP trace receiver writing spans into SQLite (and optionally forwarding to HoneyHive)
-- **Standalone Agents (`agents/`)** (all call `genai-platform` via `@mini-genai/sdk`, and can run via CM, A2A, or direct):
+- **Standalone Agents (`agents/`)** (all import `@mini-genai/sdk/otel` for OTel tracing, call `genai-platform` via `@mini-genai/sdk`, and can run via CM, A2A, or direct):
   - `tenant-agent` (`:4005`) — `support-agent`, `coding-agent`, `general-agent` (Tenant RAG + tools)
   - `polish-agent` (`:4010`) — Article Polish Agent (asks style: business/humorous/formal/concise)
   - `calculator-agent` (`:4011`) — Calculator Agent (calls `mcps/calculator-mcp`)
@@ -20,9 +20,10 @@ A lightweight, centralised GenAI platform demo with **7 shared PaaS services** (
   - `stock-scoring-agent` (`:4015`) — Composite Scoring Sub-Agent (A2A)
 - **MCP Servers (`mcps/`)**:
   - `calculator-mcp` (`:4020`) — Arithmetic MCP tool server (`POST /mcp/tools/call`)
-- **Platform SDK (`sdk/`)**: `@mini-genai/sdk` client package (`createGenAIClient`, `loadGuardrailRulesFile`)
+- **Platform SDK (`sdk/`)**: `@mini-genai/sdk` client package (`createGenAIClient`, `loadGuardrailRulesFile`, and `@mini-genai/sdk/otel` auto-instrumentation)
 - **Node.js Chatbot (`app/`)**: Web UI (`:3000`) + CLI integrated via `@mini-genai/sdk` and `app/guardrails.rules.json`
 - **Documentation (`docs/`)**:
+  - [High-Level Business Architecture (draw.io)](docs/architecture-high-level.drawio) — executive/business-friendly overview
   - [Architecture Overview](docs/architecture.md) ([draw.io](docs/architecture.drawio))
   - [Conversation Manager Architecture](docs/cm-architecture.md) ([draw.io](docs/cm-architecture.drawio))
   - [LLM Gateway & FinOps Architecture](docs/gateway-architecture.md) ([draw.io](docs/gateway-architecture.drawio))
@@ -31,6 +32,7 @@ A lightweight, centralised GenAI platform demo with **7 shared PaaS services** (
   - [Guardrails Architecture (Mode A)](docs/guardrail-architecture.md) ([draw.io](docs/guardrail-architecture.drawio))
   - [Evaluation Architecture](docs/eval-architecture.md) ([draw.io](docs/eval-architecture.drawio))
   - [OpenTelemetry & Observability Architecture](docs/otel-architecture.md) ([draw.io](docs/otel-architecture.drawio))
+  - [SQLite Data Model (`platform.db`)](docs/sqlite-data-model.md)
   - [Setup & Demo Guide](docs/setup.md)
 
 ## Project Structure
