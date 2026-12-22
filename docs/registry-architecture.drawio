@@ -40,7 +40,7 @@
           <mxGeometry x="25" y="48" width="440" height="82" as="geometry" />
         </mxCell>
 
-        <mxCell id="reg-resolve" value="Intent &amp; Capability Resolver (POST /v1/registry/resolve)&#xa;1. Human handoff intent (&quot;转人工&quot;) → handoff&#xa;2. Explicit requestedAgent → match or handoff&#xa;3. Capability (A2A) → 4. Keywords (cmRoutable=1) → 5. general-agent&#xa;Emits OTel span: registry.resolve" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="reg-group">
+        <mxCell id="reg-resolve" value="Intent &amp; Capability Resolver (POST /v1/registry/resolve)&#xa;1. Human handoff intent (&quot;human agent&quot;) → handoff&#xa;2. Explicit requestedAgent → match or handoff&#xa;3. Capability (A2A) → 4. Keywords (cmRoutable=1) → 5. general-agent&#xa;Emits OTel span: registry.resolve" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="reg-group">
           <mxGeometry x="25" y="155" width="440" height="115" as="geometry" />
         </mxCell>
 

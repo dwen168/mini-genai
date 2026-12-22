@@ -30,7 +30,7 @@ Diagram source: [cm-architecture.drawio](cm-architecture.drawio)
 3. **Shared Multi-Channel Session Store & Human Handoff (`eject / transfer`)**
    - Exposes `GET / POST / DELETE /v1/conversations/*` to maintain per-`sessionId` `history[]`, `channels[]`, `activeAgent`, and `status` (`open` / `handed_off`), and persists turn metadata to SQLite (`conversation_turns` table) for the Platform Console's **Session Flow** animation.
    - Automatically triggers **Human Handoff** (`routedAgent: "human-handoff"`, `queue: "live-agent-queue"`, `handoff: true`) when:
-     - The user explicitly requests a human agent (`"转人工"` / `"human agent"`),
+     - The user explicitly requests a human agent (`"human agent"` / `"live agent"` / `"transfer to human"`),
      - `genai-registry` finds no suitable/enabled agent (`no_agent_found` / `requested_agent_unavailable`),
      - The downstream agent is unreachable or returns a 5xx failure (`agent_unavailable`, including when a required A2A sub-agent is deleted/disabled in Registry), or
      - The agent indicates it cannot answer (`agent_unable_to_answer`).

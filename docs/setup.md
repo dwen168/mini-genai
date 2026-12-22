@@ -6,7 +6,7 @@
 - Ollama (optional, for local models — `genai-llm-proxy` auto-discovers installed Ollama models)
 - OpenAI / Anthropic / Google Gemini / HoneyHive API keys (optional — `mock/demo` works out of the box)
 
-## 1. Configure & Start `genai-platform` (6 Shared PaaS Microservices)
+## 1. Configure & Start `genai-platform` (7 Shared PaaS Services)
 
 ```bash
 cd genai-platform
@@ -15,13 +15,14 @@ npm install
 npm start
 ```
 
-`npm start` launches the 6 shared PaaS services via [startAll.js](../genai-platform/src/startAll.js):
+`npm start` launches the 7 shared PaaS services via [startAll.js](../genai-platform/src/startAll.js):
 - `genai-gateway` on `http://localhost:4000` (Portkey-style + Platform Console UI)
-- `genai-guardrails` on `http://localhost:4001` (caller-invoked guardrails, L1 + L2 `llm_judge`)
-- `genai-llm-proxy` on `http://localhost:4002` (provider routing + retry/fallback)
+- `genai-guardrails` on `http://localhost:4001` (hybrid guardrails, L1 + L2 `llm_judge`)
+- `genai-llm-proxy` on `http://localhost:4002` (provider routing + retry/fallback, requires `x-platform-internal-token`)
 - `genai-eval` on `http://localhost:4003` (offline + async online eval)
 - `genai-cm` on `http://localhost:4004` (Conversation Manager)
-- `genai-registry` on `http://localhost:4006` (Agent Registry & A2A Discovery)
+- `genai-registry` on `http://localhost:4006` (Agent & MCP Registry)
+- `genai-otel-collector` on `http://localhost:4318` (OTLP/HTTP receiver → SQLite `spans`)
 
 ## 1b. Start Standalone Agents (`agents/`) & MCP Servers (`mcps/`)
 
@@ -45,6 +46,7 @@ npm run start:eval
 npm run start:gateway
 npm run start:cm
 npm run start:registry
+npm run start:otel
 ```
 
 ### Optional: Configure Real Providers (`.env` or Console UI)
@@ -92,18 +94,18 @@ SESSION_ID=shared-demo npm run cli
 3. **App Custom Rule Block**: Click **Test App Custom Rule Block**. Blocked with HTTP `403` by `chatbot_block_competitors`.
 4. **CM General Guardrail / Baseline Block**: Click **Test Baseline Injection Block**. Blocked with HTTP `403` before reaching the LLM.
 5. **A2A Stock Analysis**: Ask e.g. `"Analyze NVDA stock over the past 3 months"`. CM routes to `stock-advisor-agent` (`:4012`), which delegates via A2A to `stock-technical-agent` (`:4013`), `stock-fundamental-agent` (`:4014`), and `stock-scoring-agent` (`:4015`)—all sharing one `traceId`. Asking specifically for `"technical analysis of NVDA"` routes directly to `stock-technical-agent`.
-6. **Human Handoff (`eject / transfer`)**: Send `"转人工"` (or `"human agent"`), or disable/delete an agent in **Agent Registry** and trigger it. CM automatically hands off to `live-agent-queue` (`handoff=true`) with full context preserved and `cm.handoff=true` recorded in OTel.
-6. **Offline & Online Eval**:
+6. **Human Handoff (`eject / transfer`)**: Send `"Please transfer me to a human agent"` (or `"human agent"`), or disable/delete an agent in **Agent Registry** and trigger it. CM automatically hands off to `live-agent-queue` (`handoff=true`) with full context preserved and `cm.handoff=true` recorded in OTel.
+7. **Offline & Online Eval**:
    - Run offline regression suite: `curl -X POST http://localhost:4000/v1/eval/offline -H "Content-Type: application/json" -d '{"dataset":"chatbot-golden","model":"mock/demo"}'`
    - Inspect live async online evals: `curl http://localhost:4000/v1/eval/runs`
-7. **Platform Console UI & Distributed Trace Inspection**:
-   - Open **`http://localhost:4000/`** (no HoneyHive API key needed — backed by local **SQLite** `genai-platform/data/platform.db`):
-     - **Overview & Health**: Live status of all 6 PaaS microservices and standalone agents.
-     - **Sessions (Journey)**: Track any customer `sessionId` turn-by-turn (routed agents, guardrails, RAG/MCP hits, and components touched).
-     - **Session Flow (Animation)**: Enter a `sessionId` to animate the exact runtime path from SQLite traces + `conversation_turns` (supports **Pause / Resume**, block reason details, and A2A sub-agent paths).
-     - **Traces (SQLite)**: Click any `traceId` to inspect spans across `genai-cm`, `genai-guardrails`, `genai-gateway`, `genai-llm-proxy`, and `genai-eval`.
+8. **Platform Console UI & Distributed Trace Inspection**:
+   - Open **`http://localhost:4000/`** (no HoneyHive API key needed — backed by `genai-otel-collector :4318` + local **SQLite** `genai-platform/data/platform.db`):
+     - **Overview**: Live status of all 7 PaaS services and `agents/tenant-agent`.
+     - **Sessions**: Track any customer `sessionId` turn-by-turn (routed agents, guardrails, RAG/MCP hits, and components touched).
+     - **Session Flow**: Enter a `sessionId` to animate the exact runtime path from SQLite traces + `conversation_turns` (supports **Pause / Resume**, dashed direct/CLI bypass paths, block reason details, and A2A sub-agent paths).
+     - **Traces**: Click any `traceId` to inspect the hierarchical, proportional-bar OTel waterfall across all services.
      - **Guardrails Studio**: Edit `baseline`, `default`, `customer-support` rules, configure L2 `llm_judge`, and test in the sandbox.
      - **Eval Studio**: Edit `chatbot-golden`, toggle **LLM-as-a-Judge** + select a judge model, run Offline Eval, and inspect Offline + Async Online Eval scores.
-     - **LLM Proxy**: Configure Ollama / OpenAI / Anthropic / Google Gemini API keys, base URLs, default models, and test provider connectivity.
-     - **Agent Registry**: Register/edit agents, probe live `/health` status, configure intent keywords & A2A capabilities, and bind per-agent Default LLM & Guardrail templates.
-     - **FinOps & Quotas**: View per-workspace daily request count, tokens, and estimated USD cost; adjust daily request limits (default `10` req/day) or reset usage.
+     - **Models & Routing**: Configure Ollama / OpenAI / Google Gemini API keys, base URLs, default models, and test provider connectivity.
+     - **Agent Registry**: Register/edit agents & MCP servers, probe live `/health` status, configure intent keywords & A2A capabilities, and bind per-agent Default LLM & Guardrail templates.
+     - **FinOps & Quotas**: View per-workspace daily request count (default `10` req/day), tokens, estimated USD cost, immutable `usage_events` hourly trends & agent usage frequency, and adjust or reset quotas.

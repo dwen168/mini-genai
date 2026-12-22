@@ -4,7 +4,8 @@
 
 `genai-llm-proxy` (Port `4002`, `OTEL_SERVICE_NAME=genai-llm-proxy`) is the centralized **model routing, resilience, and provider adapter** microservice of `mini-genai` (mirroring the Portkey LLM Gateway data-plane provider layer).
 
-All LLM calls from `genai-gateway` (`:4000`), `genai-guardrails` (`:4001` L2 `llm_judge`), and `genai-eval` (`:4003` LLM-as-a-Judge) flow through `genai-llm-proxy` so that provider credentials, retry/fallback policies, dynamic model discovery, and OpenTelemetry GenAI semantic conventions are managed in one place.
+- **`genai-gateway` (`:4000`)** routes all agent/application LLM completions through `genai-llm-proxy` (`POST /v1/proxy/completions` with `x-platform-internal-token`) so that provider credentials, retry/fallback policies, dynamic model discovery, and OpenTelemetry GenAI semantic conventions are managed in one place.
+- **`genai-guardrails` (`:4001`)** L2 `llm_judge` ([engine.js](../genai-platform/src/guardrails/engine.js)) imports and calls `invokeLLM()` from [llmProxy.js](../genai-platform/src/proxy/llmProxy.js) **in-process** rather than over HTTP to `:4002`, reusing the same retry/fallback, provider adapters, and `llm.proxy.<provider>` OTel spans. (Note: `genai-eval` currently executes heuristic evaluation without calling `genai-llm-proxy`.)
 
 Diagram source: [llm-proxy-architecture.drawio](llm-proxy-architecture.drawio)
 
@@ -49,7 +50,7 @@ sequenceDiagram
 1. **Service Entrypoint ([llmProxyService.js](../genai-platform/src/services/llmProxyService.js))**:
    - `POST /v1/proxy/completions`: Enforces **`x-platform-internal-token`** (`PLATFORM_INTERNAL_SECRET`, returning `403 direct_proxy_forbidden` to prevent external callers from bypassing `genai-gateway` and Guardrails), validates `messages`, wraps the call in `llm_proxy.service.completions` OTel span, and delegates to `invokeLLM()`.
    - `GET /v1/models`: Combines static `MODEL_CATALOG` entries (`mock`, `openai`, `google`) with live **Ollama auto-discovery** (`GET <OLLAMA_BASE_URL>/api/tags` with 1.5s timeout).
-   - `GET / PUT /v1/proxy/providers`: Reads and updates runtime provider settings (`ollama.baseUrl`, `openai.baseUrl` / `apiKey`, `google.baseUrl` / `apiKey`) from the Platform Console **LLM Proxy** tab (proxied via `genai-gateway` and persisted in SQLite `platform_settings`).
+   - `GET / PUT /v1/proxy/providers`: Reads and updates runtime provider settings (`ollama.baseUrl`, `openai.baseUrl` / `apiKey`, `google.baseUrl` / `apiKey`) in memory (`config.providers`) from the Platform Console **Models & Routing** tab (proxied via `genai-gateway`).
 
 2. **Resilience & Routing Engine ([llmProxy.js](../genai-platform/src/proxy/llmProxy.js))**:
    - **`invokeLLM()`**: Executes up to `retries + 1` attempts against the primary `modelId` (`provider/model`).
@@ -63,7 +64,7 @@ sequenceDiagram
 
 ---
 
-## 2. Observability & OTel GenAI Semantic Conventions
+## 3. Observability & OTel GenAI Semantic Conventions
 
 Each upstream provider attempt creates a child span `llm.proxy.<provider>` carrying:
 - `gen_ai.system`, `gen_ai.request.model`, `llm.model_id`, `gen_ai.request.temperature`
@@ -72,4 +73,4 @@ Each upstream provider attempt creates a child span `llm.proxy.<provider>` carry
 - `llm.latency_ms`
 - Multi-tenant & correlation attributes: `agent.id`, `session.id`, `tenant.business_unit`, `tenant.client_id`, `tenant.workspace_id`
 
-All spans are persisted by `LocalSqliteSpanExporter` into `genai-platform/data/platform.db` (`spans` table) and optionally exported via OTLP/HTTP to OTel Collector / HoneyHive.
+All spans are exported via OTLP/HTTP (`BatchSpanProcessor`) to `genai-otel-collector` (`:4318`), which persists them into `genai-platform/data/platform.db` (`spans` table) and optionally forwards to HoneyHive.

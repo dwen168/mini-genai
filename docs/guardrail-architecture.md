@@ -90,7 +90,7 @@ Effective `maxPromptChars` is always `min(baseline, template, envMax)`.
 ## Execution Flow (L1 → L2 Cascade)
 
 1. **L1: Deterministic Engine (`0ms`, no LLM cost)**
-   - Evaluates `max_length`, `regex`, and `keywords` across `baseline + template + app`.
+   - Evaluates `max_length` (checked on `role: "user"` messages only so long assistant history or RAG context is not falsely blocked), `regex`, and `keywords` across `baseline + template + app`.
    - PII (`email`, `phone`, `ssn`, `credit_card`, `TICKET-xxxx`) is redacted **before** L2.
    - If L1 blocks, returns HTTP `403 guardrail_violation` immediately.
 2. **L2: Semantic `llm_judge` Cascade**

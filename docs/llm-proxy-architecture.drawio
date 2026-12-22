@@ -7,16 +7,16 @@
                 <mxCell id="title" value="Mini GenAI — LLM Proxy Architecture (genai-llm-proxy :4002)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#0f172a;" parent="1" vertex="1">
                     <mxGeometry x="40" y="20" width="760" height="36" as="geometry"/>
                 </mxCell>
-                <mxCell id="callers-group" value="1. Upstream Platform Callers (via HTTP + traceparent)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" parent="1" vertex="1">
+                <mxCell id="callers-group" value="1. Callers &amp; Shared Library Usage" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e3a8a;" parent="1" vertex="1">
                     <mxGeometry x="40" y="80" width="280" height="410" as="geometry"/>
                 </mxCell>
-                <mxCell id="c-gw" value="genai-gateway (:4000)&#10;Primary Chat Completions&#10;+ Console LLM Proxy Config UI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
+                <mxCell id="c-gw" value="genai-gateway (:4000)&#10;HTTP POST /v1/proxy/completions&#10;(+ x-platform-internal-token)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontStyle=1;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
                     <mxGeometry x="25" y="55" width="230" height="80" as="geometry"/>
                 </mxCell>
-                <mxCell id="c-gr" value="genai-guardrails (:4001)&#10;L2 Semantic Judge (llm_judge)&#10;e.g. ollama/gemma3:4b or gpt-4o" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
+                <mxCell id="c-gr" value="genai-guardrails (:4001)&#10;L2 Semantic Judge (llm_judge)&#10;Calls invokeLLM() in-process (not :4002 HTTP)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
                     <mxGeometry x="25" y="175" width="230" height="80" as="geometry"/>
                 </mxCell>
-                <mxCell id="c-ev" value="genai-eval (:4003)&#10;LLM-as-a-Judge&#10;(Offline &amp; Online Eval Scoring)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" parent="callers-group" vertex="1">
+                <mxCell id="c-ev" value="External Caller / Agent (Bypass)&#10;Direct POST :4002 without token&#10;→ 403 direct_proxy_forbidden" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;fontSize=11;fontColor=#7f1d1d;" parent="callers-group" vertex="1">
                     <mxGeometry x="25" y="295" width="230" height="80" as="geometry"/>
                 </mxCell>
                 <mxCell id="proxy-group" value="2. genai-llm-proxy (:4002) — Routing, Resilience &amp; Config" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;fontSize=13;startSize=28;fontColor=#14532d;" parent="1" vertex="1">
@@ -55,10 +55,10 @@
                 <mxCell id="obs-group" value="4. Persistence &amp; Observability" style="swimlane;whiteSpace=wrap;html=1;rounded=1;fillColor=#f8fafc;strokeColor=#64748b;fontStyle=1;fontSize=13;startSize=28;fontColor=#1e293b;" parent="1" vertex="1">
                     <mxGeometry x="40" y="560" width="1340" height="150" as="geometry"/>
                 </mxCell>
-                <mxCell id="obs-settings" value="SQLite platform_settings (platform.db)&#10;Persists Console LLM Proxy provider keys, baseUrls &amp; default models" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
+                <mxCell id="obs-settings" value="In-Memory Provider Config (config.providers)&#10;Runtime Ollama/OpenAI/Google baseUrls &amp; API keys via PUT /v1/proxy/providers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
                     <mxGeometry x="30" y="45" width="430" height="75" as="geometry"/>
                 </mxCell>
-                <mxCell id="obs-spans" value="SQLite spans Table (LocalSqliteSpanExporter)&#10;Stores llm.proxy.&lt;provider&gt; latency, tokens, prompt/completion &amp; traceId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
+                <mxCell id="obs-spans" value="SQLite spans Table (via genai-otel-collector :4318)&#10;Stores llm.proxy.&lt;provider&gt; latency, tokens, prompt/completion &amp; traceId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">
                     <mxGeometry x="500" y="45" width="430" height="75" as="geometry"/>
                 </mxCell>
                 <mxCell id="obs-otlp" value="Optional OTLP/HTTP Export&#10;OTel Collector (:4318) / HoneyHive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7c3aed;dashed=1;fontSize=11;fontColor=#0f172a;" parent="obs-group" vertex="1">

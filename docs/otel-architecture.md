@@ -10,7 +10,7 @@ Diagram source: [otel-architecture.drawio](otel-architecture.drawio)
 
 ## 1. Per-Service Instrumentation (`--import` + Monkey-Patching)
 
-In [genai-platform/src/startAll.js](../genai-platform/src/startAll.js) (and individual `start:*` scripts in [genai-platform/package.json](../genai-platform/package.json)), each of the 5 platform microservice processes starts with:
+In [genai-platform/src/startAll.js](../genai-platform/src/startAll.js) (and individual `start:*` scripts in [genai-platform/package.json](../genai-platform/package.json)), each of the 6 instrumented platform microservices (`genai-cm`, `genai-guardrails`, `genai-registry`, `genai-gateway`, `genai-llm-proxy`, `genai-eval`; `genai-otel-collector :4318` runs uninstrumented as the telemetry sink) starts with:
 
 ```bash
 OTEL_SERVICE_NAME=<service-name> node --import ./src/telemetry/instrumentation.js src/services/<service>.js
@@ -52,7 +52,7 @@ Trace (traceId)
         ├── [genai-guardrails] guardrails.service.evaluate -> guardrails.input (+ guardrails.llm_judge if enabled)
         └── [agents/<agent>] (receives traceparent, forwards via @mini-genai/sdk)
             ├── [genai-guardrails] guardrails.service.evaluate -> guardrails.input (Caller-invoked)
-            ├── [genai-gateway] genai.gateway.chat_completion (No Content Inspection)
+            ├── [genai-gateway] genai.gateway.chat_completion (FinOps Quota + Hybrid Guardrail Gate)
             │   ├── [genai-llm-proxy] llm_proxy.service.completions -> llm.proxy.<provider>
             │   └── [genai-eval] eval.online (Async sidecar; optional LLM-as-a-Judge)
             └── [genai-guardrails] guardrails.service.evaluate -> guardrails.output (Caller-invoked)
@@ -75,11 +75,12 @@ Trace (traceId)
 
 ## 3. Captured Attributes & Log Correlation
 
-- **CM (`cmService.js`)**: `cm.session_id`, `cm.channel`, `cm.intent`, `cm.routed_agent`, `cm.turn_number`.
-- **Gateway (`gatewayService.js`)**: `agent.id`, `session.id`, `llm.requested_model`, `guardrail.blocked`, `guardrail.output_blocked`.
-- **Guardrails (`engine.js`)**: `guardrail.template`, `guardrail.app_rules_count`, `guardrail.decision` (`allow` / `redact` / `block`), `guardrail.findings_count`, `guardrail.reasons`, plus `guardrails.llm_judge` child span when L2 semantic judge runs.
-- **LLM Proxy (`llmProxy.js`)**: OpenTelemetry GenAI semantic conventions (`gen_ai.system`, `gen_ai.request.model`, `gen_ai.prompt`, `gen_ai.completion`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.total_tokens`, `llm.latency_ms`).
-- **Eval (`evalService.js`)**: `eval.online` / `eval.offline` spans with `eval.score`, `eval.passed`, and `eval.judge_mode` (`heuristic` / `llm_judge`).
+- **CM (`cmService.js`)**: `cm.session_id`, `cm.channel`, `cm.user_prompt`, `cm.routed_agent`, `cm.registry_resolved`, `cm.general_guardrail_blocked`, `cm.handoff`, `cm.handoff_reason`, `cm.attempted_agent`.
+- **Registry (`registryService.js`)**: `registry.matched_agent`, `registry.handoff_reason`.
+- **Gateway (`gatewayService.js`)**: `tenant.business_unit`, `tenant.client_id`, `tenant.workspace_id`, `agent.id`, `session.id`, `llm.requested_model`, `llm.fallback_used`, `llm.fallback_from`, `gateway.rate_limited`, `finops.daily_limit`, `finops.daily_used`, `finops.quota_exceeded`, `guardrail.mode` (`attested_by_sdk` / `gateway_enforced_baseline`), `guardrail.attestation_reason`, `guardrail.blocked`, `guardrail.output_blocked`.
+- **Guardrails (`guardrailsService.js` & `guardrails/engine.js`)**: `agent.id`, `session.id`, `guardrail.direction`, `guardrail.template`, `guardrail.app_rules_count`, `guardrail.enabled`, `guardrail.decision` (`allow` / `redact` / `block`), `guardrail.findings_count`, `guardrail.reasons`, `guardrail.rule_id`, plus `guardrails.llm_judge` child span (`guardrail.judge_model`, `guardrail.judge_violation`) when L2 semantic judge runs.
+- **LLM Proxy (`llmProxy.js`)**: OpenTelemetry GenAI semantic conventions (`gen_ai.system`, `gen_ai.request.model`, `llm.model_id`, `gen_ai.request.temperature`, `gen_ai.prompt`, `gen_ai.completion`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.total_tokens`, `llm.latency_ms`) plus `agent.id`, `session.id`, `tenant.business_unit`, `tenant.client_id`, `tenant.workspace_id`.
+- **Eval (`evalService.js`)**: `eval.online` / `eval.offline` spans with `eval.mode`, `eval.dataset`, `eval.model`, `eval.total_cases`, `eval.passed_cases`, `eval.pass_rate`, `eval.target_trace_id`, `eval.overall_score`, `eval.passed`, `eval.metric.non_empty`, `eval.metric.no_pii_leakage`, `eval.metric.latency_within_sla`.
 - **Log Correlation (`requestLogger.js`)**: Shared middleware reads `trace.getActiveSpan()?.spanContext()?.traceId` and attaches `service` + `traceId` to every structured JSON log line.
 
 ---
@@ -92,7 +93,7 @@ To faithfully simulate a production OTel Collector pipeline without requiring Do
 2. **Local OTel Collector (`genai-otel-collector`, Port `4318`)**: [otelCollectorService.js](../genai-platform/src/services/otelCollectorService.js) runs uninstrumented as the centralized OTLP/HTTP receiver (`POST /v1/traces`), decodes `resourceSpans` / `scopeSpans` / `spans`, and persists them to SQLite `spans` via [localDb.js](../genai-platform/src/db/localDb.js) (while optionally forwarding to HoneyHive when `HONEYHIVE_API_KEY` is set).
 3. **Platform Console UI (`http://localhost:4000/`)**:
    - **Traces & Waterfall** (`/v1/console/traces` & `/v1/console/traces/:traceId`): Renders the proportional distributed span waterfall across all 6 services.
-   - **Session Flow Animation** (`/v1/console/sessions/:sessionId/flow`): Combines `spans` and `conversation_turns` in SQLite to replay the actual runtime path (including CM routing, Guardrails blocks, Gateway, LLM Proxy, Eval, and A2A sub-agent calls).
+   - **Session Flow Animation** (`GET /v1/console/sessions/:sessionId`): Reconstructs per-turn flow steps directly from the `spans` table in SQLite (filtering by `cm.session_id` / `session.id`) to replay the actual runtime path (including CM routing, Registry lookup, Guardrails blocks, Gateway, LLM Proxy, Eval, and A2A sub-agent calls).
 4. **Production Equivalent**: In production, `otel-collector` exports to **ClickHouse** (used by HoneyHive/Langfuse) or **S3 + DuckDB**, while relational configs/datasets live in **PostgreSQL**. For containerized Collector testing, [docker-compose.yml](../genai-platform/docker-compose.yml) is also provided.
 
 ---

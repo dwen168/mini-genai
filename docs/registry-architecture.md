@@ -14,7 +14,7 @@ Diagram source: [registry-architecture.drawio](registry-architecture.drawio)
 
 ```mermaid
 flowchart TD
-    User["1. User Request (Web / CLI / API)<br/>e.g. 'analyze NVDA stock' or 'calculate 7*9' or '转人工'"] --> CM["2. genai-cm (:4004)<br/>Inbound Guardrail Check"]
+    User["1. User Request (Web / CLI / API)<br/>e.g. 'analyze NVDA stock' or 'calculate 7*9' or 'human agent'"] --> CM["2. genai-cm (:4004)<br/>Inbound Guardrail Check"]
     CM -->|"POST /v1/registry/resolve<br/>{ message, requestedAgent }"| Reg["3. genai-registry (:4006)<br/>resolve endpoint"]
     Reg -->|"SELECT * FROM agent_registry<br/>WHERE enabled = 1"| DB[("4. SQLite platform.db<br/>agent_registry table")]
     DB -->|"Return enabled rows:<br/>endpoint_url + handle_path -> invokeUrl,<br/>default_model, guardrail_template,<br/>intent_keywords, cm_routable"| Reg

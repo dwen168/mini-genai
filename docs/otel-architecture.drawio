@@ -52,7 +52,7 @@
           <mxGeometry x="30" y="145" width="850" height="52" as="geometry" />
         </mxCell>
 
-        <mxCell id="gw-span" value="[genai-gateway :4000]&#xa;genai.gateway.chat_completion&#xa;• agent.id, session.id&#xa;• No content inspection" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
+        <mxCell id="gw-span" value="[genai-gateway :4000]&#xa;genai.gateway.chat_completion&#xa;• agent.id, session.id&#xa;• FinOps + Hybrid Guardrail Gate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="runtime-group">
           <mxGeometry x="30" y="245" width="250" height="88" as="geometry" />
         </mxCell>
 

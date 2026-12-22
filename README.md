@@ -1,14 +1,15 @@
 # mini-genai
 
-A lightweight, centralised GenAI platform demo with **6 shared PaaS microservices**, **7 standalone Agents (`agents/`, including A2A multi-agent)**, an **MCP Server (`mcps/`)**, an official **Node.js SDK**, **Caller-Invoked Guardrails**, **Offline/Online Eval (with LLM-as-a-Judge)**, **Agent Registry**, and **Local SQLite + OpenTelemetry tracing**:
+A lightweight, centralised GenAI platform demo with **7 shared PaaS services** (6 instrumented microservices + local OTel Collector), **7 standalone Agents (`agents/`, including A2A multi-agent)**, an **MCP Server (`mcps/`)**, an official **Node.js SDK**, **Hybrid Guardrails Enforcement**, **FinOps Daily Quotas & Usage Analytics**, **Offline/Online Eval (with LLM-as-a-Judge)**, **Agent & MCP Registry**, and **Local SQLite + OpenTelemetry tracing**:
 
 - **Centralised PaaS Platform (`genai-platform/`)**:
   - `genai-cm` (`:4004`) — Multi-channel Conversation Manager (shared session memory, inbound rule check, dynamic intent routing via `genai-registry`, and Human Handoff `eject/transfer`)
-  - `genai-registry` (`:4006`) — Agent Registry & A2A Discovery (agent directory, intent/capability resolution, `/health` probing, per-agent LLM & guardrail binding)
-  - `genai-gateway` (`:4000`) — Portkey-style LLM Gateway + Console UI (`http://localhost:4000/`) (FinOps daily quotas, Hybrid Guardrails token verification / baseline fallback, multi-tenant headers, rate limits, retry/fallback)
-  - `genai-guardrails` (`:4001`) — Caller-invoked Policy Engine (`baseline + template + app customRules`, L1 + L2 `llm_judge`)
-  - `genai-llm-proxy` (`:4002`) — Model router for Ollama (auto-discovered), OpenAI, Google Gemini, and `mock/demo`
+  - `genai-registry` (`:4006`) — Agent & MCP Registry (directory, intent/capability resolution, `/health` probing, per-agent LLM & guardrail binding)
+  - `genai-gateway` (`:4000`) — Portkey-style LLM Gateway + Console UI (`http://localhost:4000/`) (FinOps daily quotas & immutable `usage_events` analytics, Hybrid Guardrails token verification / baseline fallback, multi-tenant headers, rate limits, retry/fallback)
+  - `genai-guardrails` (`:4001`) — Hybrid Policy Engine (`baseline + template + app customRules`, L1 + L2 `llm_judge`, issues signed `guardrailToken`)
+  - `genai-llm-proxy` (`:4002`) — Model router for Ollama (auto-discovered), OpenAI, Google Gemini, and `mock/demo` (protected by `x-platform-internal-token`)
   - `genai-eval` (`:4003`) — Offline & Online Evaluation service (with optional LLM-as-a-Judge)
+  - `genai-otel-collector` (`:4318`) — Local OTLP/HTTP trace receiver writing spans into SQLite (and optionally forwarding to HoneyHive)
 - **Standalone Agents (`agents/`)** (all call `genai-platform` via `@mini-genai/sdk`, and can run via CM, A2A, or direct):
   - `tenant-agent` (`:4005`) — `support-agent`, `coding-agent`, `general-agent` (Tenant RAG + tools)
   - `polish-agent` (`:4010`) — Article Polish Agent (asks style: business/humorous/formal/concise)
@@ -60,21 +61,23 @@ mini-genai/
 │   ├── package.json
 │   └── src/
 │       └── index.js                          # GenAIPlatformClient (conversations, guardrails, chat)
-├── genai-platform/                           # Centralised Shared PaaS (6 microservices)
+├── genai-platform/                           # Centralised Shared PaaS (7 services)
 │   ├── .env.example
-│   ├── docker-compose.yml                    # Local OTel Collector container
+│   ├── docker-compose.yml                    # Optional Docker OTel Collector container
 │   ├── package.json
 │   ├── otel/
 │   │   └── otel-collector-config.yaml        # OTel Collector -> HoneyHive OTLP pipeline
 │   ├── public/
 │   │   └── index.html                        # GenAI Platform Console UI (http://localhost:4000/)
 │   └── src/
-│       ├── config.js                         # Service ports, URLs, provider & gateway config
-│       ├── startAll.js                       # Multi-process launcher for all 6 PaaS services
+│       ├── config.js                         # Service ports, URLs, security, provider & gateway config
+│       ├── startAll.js                       # Multi-process launcher for all 7 PaaS services
 │       ├── db/
-│       │   └── localDb.js                    # Local SQLite (spans, eval_runs, agent_registry, settings)
+│       │   └── localDb.js                    # Local SQLite (spans, eval_runs, agent_registry, tenant_quotas, usage_events)
+│       ├── security/
+│       │   └── attestation.js                # HMAC-SHA256 guardrailToken sign/verify
 │       ├── telemetry/
-│       │   └── instrumentation.js            # OTel NodeSDK (--import pre-load)
+│       │   └── instrumentation.js            # OTel NodeSDK (--import pre-load -> OTLP :4318)
 │       ├── guardrails/
 │       │   ├── engine.js                     # L1 deterministic + L2 llm_judge engine
 │       │   ├── policyLoader.js               # Merges baseline + template + app customRules
@@ -91,11 +94,12 @@ mini-genai/
 │       │       └── chatbot-golden.json       # Golden regression dataset for Offline Eval
 │       └── services/
 │           ├── cmService.js                  # genai-cm (:4004) — Conversation Manager
-│           ├── registryService.js            # genai-registry (:4006) — Agent Registry & A2A Discovery
-│           ├── gatewayService.js             # genai-gateway (:4000) — Portkey-style Gateway + Console
-│           ├── guardrailsService.js          # genai-guardrails (:4001) — Policy evaluation API
-│           ├── llmProxyService.js            # genai-llm-proxy (:4002) — Model discovery & routing
+│           ├── registryService.js            # genai-registry (:4006) — Agent & MCP Registry
+│           ├── gatewayService.js             # genai-gateway (:4000) — Gateway, FinOps & Console
+│           ├── guardrailsService.js          # genai-guardrails (:4001) — Policy & Attestation API
+│           ├── llmProxyService.js            # genai-llm-proxy (:4002) — Model routing (internal auth)
 │           ├── evalService.js                # genai-eval (:4003) — Offline & Online Eval API
+│           ├── otelCollectorService.js       # genai-otel-collector (:4318) — OTLP/HTTP -> SQLite
 │           └── requestLogger.js              # Shared traceId-correlated JSON logger
 └── docs/                                     # Architecture docs & draw.io diagrams
     ├── architecture.md / .drawio

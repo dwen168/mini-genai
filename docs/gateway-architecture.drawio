@@ -86,11 +86,11 @@
           <mxGeometry x="40" y="570" width="1370" height="130" as="geometry" />
         </mxCell>
 
-        <mxCell id="db-quotas" value="tenant_quotas &amp; tenant_usage_daily&#xa;Per-workspace daily_request_limit (__default__=10), request_count, total_tokens, estimated_cost_usd" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" vertex="1" parent="db-group">
+        <mxCell id="db-quotas" value="tenant_quotas, tenant_usage_daily &amp; usage_events (immutable log)&#xa;Quota buckets (__default__=10) + append-only call events for hourly trends &amp; agent frequency" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=11;fontColor=#0f172a;" vertex="1" parent="db-group">
           <mxGeometry x="30" y="45" width="640" height="62" as="geometry" />
         </mxCell>
 
-        <mxCell id="db-spans" value="spans &amp; platform_settings&#xa;OTel spans (finops.quota_exceeded, guardrail.mode) + Console settings" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" vertex="1" parent="db-group">
+        <mxCell id="db-spans" value="spans (via genai-otel-collector :4318) &amp; platform_settings&#xa;OTel spans (finops.quota_exceeded, guardrail.mode) + Console settings" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontSize=11;fontColor=#0f172a;" vertex="1" parent="db-group">
           <mxGeometry x="710" y="45" width="630" height="62" as="geometry" />
         </mxCell>
 

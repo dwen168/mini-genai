@@ -40,11 +40,10 @@ flowchart TD
    - Extracts `x-business-unit`, `x-client-id`, and `x-workspace-id` into OTel span attributes (`tenant.*`).
    - Sliding-window per-workspace RPM limiter (`GATEWAY_RATE_LIMIT_RPM`, overridable via `x-rate-limit-rpm`).
 
-2. **FinOps Daily Quota & Metering ([localDb.js](../genai-platform/src/db/localDb.js))**:
-   - Stored in SQLite `tenant_quotas` (default `__default__ = 10 req/day`) and `tenant_usage_daily`.
-   - Enforced **before** LLM execution: once a workspace reaches its daily limit, `genai-gateway` cuts off LLM authorization with `429 daily_quota_exceeded`.
-   - After completion, records `total_tokens` and `estimated_cost_usd` per workspace/date.
-   - Control Plane APIs: `GET /v1/finops/quotas`, `PUT /v1/finops/quotas/:workspaceId`, `POST /v1/finops/usage/:workspaceId/reset`.
+2. **FinOps Daily Quota, Immutable Usage Log & Analytics ([localDb.js](../genai-platform/src/db/localDb.js))**:
+   - **Mutable Quota Bucket (`tenant_quotas` + `tenant_usage_daily`)**: Enforced **before** LLM execution (default `__default__ = 10 req/day`). Once a workspace reaches its daily limit, `genai-gateway` cuts off LLM authorization with `429 daily_quota_exceeded`. Resetting today's quota zeroes out `tenant_usage_daily` while keeping the workspace visible.
+   - **Immutable Usage Audit Log (`usage_events`)**: Append-only event table recording every call (`trace_id`, `session_id`, `workspace_id`, `agent_id`, `model`, `total_tokens`, `estimated_cost_usd`, `latency_ms`, `status_code`, `guardrail_mode`, `blocked_reason`, `created_at`) — **never erased by quota resets**.
+   - Control Plane APIs: `GET /v1/finops/quotas`, `PUT /v1/finops/quotas/:workspaceId`, `POST /v1/finops/usage/:workspaceId/reset`, and `GET /v1/finops/analytics` (hourly trend & per-agent usage frequency).
 
 3. **Hybrid Guardrails Decision Gate (Decoupled from LLM Proxy)**:
    - **`genai-gateway` owns the Hybrid Decision Gate** (while `genai-guardrails` executes the actual L1/L2 rules, and `genai-llm-proxy` has **no knowledge of Guardrails or `x-guardrail-token`**):
