@@ -5,8 +5,8 @@ A lightweight, centralised GenAI platform demo with **7 shared PaaS services** (
 - **Centralised PaaS Platform (`genai-platform/`)**:
   - `genai-cm` (`:4004`) — Multi-channel Conversation Manager (shared session memory, inbound rule check, dynamic intent routing via `genai-registry`, and Human Handoff `eject/transfer`)
   - `genai-registry` (`:4006`) — Agent & MCP Registry (directory, intent/capability resolution, `/health` probing, per-agent LLM & guardrail binding)
-  - `genai-gateway` (`:4000`) — Portkey-style LLM Gateway + Console UI (`http://localhost:4000/`) (FinOps daily quotas & immutable `usage_events` analytics, Hybrid Guardrails token verification / baseline fallback, multi-tenant headers, rate limits, retry/fallback)
-  - `genai-guardrails` (`:4001`) — Hybrid Policy Engine (`baseline + template + app customRules`, L1 + L2 `llm_judge`, issues signed `guardrailToken`)
+  - `genai-gateway` (`:4000` via `genai-lb`) — L7 load-balanced & HPA-autoscaled (`gw-1..3` on `:4100–:4102`), Portkey-style LLM Gateway + Console UI (`http://localhost:4000/`, including live **Infrastructure** topology & Load Demo) (FinOps daily quotas & immutable `usage_events` analytics, Hybrid Guardrails token verification / baseline fallback, multi-tenant headers, rate limits, retry/fallback)
+  - `genai-guardrails` (`:4001` via `genai-lb-guardrails`) — L7 load-balanced fixed pool (`gr-1..2` on `:4200–:4201`), Hybrid Policy Engine (`baseline + template + app customRules`, L1 + L2 `llm_judge`, issues signed `guardrailToken`)
   - `genai-llm-proxy` (`:4002`) — Model router for Ollama (auto-discovered), OpenAI, Google Gemini, and `mock/demo` (protected by `x-platform-internal-token`)
   - `genai-eval` (`:4003`) — Offline & Online Evaluation service (with optional LLM-as-a-Judge)
   - `genai-otel-collector` (`:4318`) — Local OTLP/HTTP trace receiver writing spans into SQLite (and optionally forwarding to HoneyHive)
@@ -24,6 +24,7 @@ A lightweight, centralised GenAI platform demo with **7 shared PaaS services** (
 - **Node.js Chatbot (`app/`)**: Web UI (`:3000`) + CLI integrated via `@mini-genai/sdk` and `app/guardrails.rules.json`
 - **Documentation (`docs/`)**:
   - [High-Level Business Architecture (draw.io)](docs/architecture-high-level.drawio) — executive/business-friendly overview
+  - [Infrastructure, LB & Autoscaling Architecture](docs/infra-architecture.md) ([draw.io](docs/infra-architecture.drawio))
   - [Architecture Overview](docs/architecture.md) ([draw.io](docs/architecture.drawio))
   - [Conversation Manager Architecture](docs/cm-architecture.md) ([draw.io](docs/cm-architecture.drawio))
   - [LLM Gateway & FinOps Architecture](docs/gateway-architecture.md) ([draw.io](docs/gateway-architecture.drawio))
@@ -97,14 +98,17 @@ mini-genai/
 │       └── services/
 │           ├── cmService.js                  # genai-cm (:4004) — Conversation Manager
 │           ├── registryService.js            # genai-registry (:4006) — Agent & MCP Registry
-│           ├── gatewayService.js             # genai-gateway (:4000) — Gateway, FinOps & Console
-│           ├── guardrailsService.js          # genai-guardrails (:4001) — Policy & Attestation API
+│           ├── loadBalancerService.js        # genai-lb (:4000) & genai-lb-guardrails (:4001) L7 LB
+│           ├── gatewayService.js             # genai-gateway (:4100-4102) — Gateway, FinOps & Console
+│           ├── guardrailsService.js          # genai-guardrails (:4200-4201) — Policy & Attestation API
 │           ├── llmProxyService.js            # genai-llm-proxy (:4002) — Model routing (internal auth)
 │           ├── evalService.js                # genai-eval (:4003) — Offline & Online Eval API
 │           ├── otelCollectorService.js       # genai-otel-collector (:4318) — OTLP/HTTP -> SQLite
 │           └── requestLogger.js              # Shared traceId-correlated JSON logger
 └── docs/                                     # Architecture docs & draw.io diagrams
     ├── architecture.md / .drawio
+    ├── architecture-high-level.drawio
+    ├── infra-architecture.md / .drawio
     ├── cm-architecture.md / .drawio
     ├── gateway-architecture.md / .drawio
     ├── registry-architecture.md / .drawio

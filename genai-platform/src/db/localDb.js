@@ -116,6 +116,10 @@ export function getDb() {
     INSERT OR IGNORE INTO tenant_quotas (workspace_id, daily_request_limit, enabled, updated_at)
     VALUES ('__default__', 10, 1, ?)
   `).run(new Date().toISOString());
+  db.prepare(`
+    INSERT OR IGNORE INTO tenant_quotas (workspace_id, daily_request_limit, enabled, updated_at)
+    VALUES ('ws-infra-demo', 100000, 0, ?)
+  `).run(new Date().toISOString());
   dbInstance = db;
   return dbInstance;
 }
@@ -1031,4 +1035,46 @@ export function getGuardrailsAnalytics() {
       .slice(0, 10),
     recentEvents,
   };
+}
+
+export function deleteInfraDemoData() {
+  const db = getDb();
+  const traceRows = db.prepare(`
+    SELECT DISTINCT trace_id FROM usage_events WHERE workspace_id = 'ws-infra-demo' AND trace_id IS NOT NULL
+  `).all();
+  const traceIds = traceRows.map((r) => r.trace_id).filter(Boolean);
+
+  let deletedSpans = 0;
+  let deletedEvalRuns = 0;
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const spanRes1 = db.prepare(`DELETE FROM spans WHERE session_id LIKE 'infra-demo%'`).run();
+    deletedSpans += spanRes1.changes || 0;
+
+    if (traceIds.length > 0) {
+      const placeholders = traceIds.map(() => '?').join(',');
+      const spanRes2 = db.prepare(`DELETE FROM spans WHERE trace_id IN (${placeholders})`).run(...traceIds);
+      deletedSpans += spanRes2.changes || 0;
+      const evalRes1 = db.prepare(`DELETE FROM eval_runs WHERE target_trace_id IN (${placeholders})`).run(...traceIds);
+      deletedEvalRuns += evalRes1.changes || 0;
+    }
+
+    const evalRes2 = db.prepare(`DELETE FROM eval_runs WHERE summary_json LIKE '%ws-infra-demo%' OR summary_json LIKE '%infra-demo%'`).run();
+    deletedEvalRuns += evalRes2.changes || 0;
+
+    const usageRes = db.prepare(`DELETE FROM usage_events WHERE workspace_id = 'ws-infra-demo'`).run();
+    const dailyRes = db.prepare(`DELETE FROM tenant_usage_daily WHERE workspace_id = 'ws-infra-demo'`).run();
+    db.exec('COMMIT');
+
+    return {
+      deletedSpans,
+      deletedEvalRuns,
+      deletedUsageEvents: usageRes.changes || 0,
+      deletedDailyUsage: dailyRes.changes || 0,
+    };
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }

@@ -193,7 +193,7 @@ Stores per-workspace daily request limits enforced by `genai-gateway`.
 | `enabled` | `INTEGER` | `NOT NULL DEFAULT 1` | Quota enforcement toggle (`1` = enforced, `0` = disabled) |
 | `updated_at` | `TEXT` | `NOT NULL` | Last updated timestamp (ISO-8601) |
 
-**Seeding**: `getDb()` ensures `('__default__', 10, 1, now)` exists on startup. Workspaces without an explicit row inherit the `__default__` policy via `getEffectiveTenantQuota(workspaceId)`.
+**Seeding**: `getDb()` ensures `('__default__', 10, 1, now)` and `('ws-infra-demo', 100000, 0, now)` (exempting the Infrastructure Load Demo from daily quota cutoffs; cleanable via `DELETE /v1/console/infra/demo-data` / `deleteInfraDemoData()`) exist on startup. Workspaces without an explicit row inherit the `__default__` policy via `getEffectiveTenantQuota(workspaceId)`.
 
 ---
 

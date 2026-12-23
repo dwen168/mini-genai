@@ -8,6 +8,7 @@ import { createRequestLogger } from './requestLogger.js';
 import { signGuardrailToken } from '../security/attestation.js';
 
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-guardrails';
+const INSTANCE_ID = process.env.GUARDRAILS_INSTANCE_ID || 'gr-1';
 const PORT = config.services.guardrailsPort;
 const tracer = trace.getTracer(SERVICE_NAME);
 
@@ -20,7 +21,11 @@ app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: SERVICE_NAME,
+    instanceId: INSTANCE_ID,
     port: PORT,
+    pid: process.pid,
+    rssMb: Math.round(process.memoryUsage().rss / 1048576),
+    uptimeSec: Math.round(process.uptime()),
     guardrailsEnabled: config.guardrails.enabled,
   });
 });

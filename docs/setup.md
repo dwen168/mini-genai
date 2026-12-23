@@ -15,9 +15,9 @@ npm install
 npm start
 ```
 
-`npm start` launches the 7 shared PaaS services via [startAll.js](../genai-platform/src/startAll.js):
-- `genai-gateway` on `http://localhost:4000` (Portkey-style + Platform Console UI)
-- `genai-guardrails` on `http://localhost:4001` (hybrid guardrails, L1 + L2 `llm_judge`)
+`npm start` launches the full runtime via [startAll.js](../genai-platform/src/startAll.js), including L7 load balancers, autoscaled Gateway / fixed Guardrails pools, single-instance platform services, and (unless `START_COMPONENTS=platform` is set) the MCP server, all 7 standalone agents, and the Chatbot web app:
+- `genai-lb` on `http://localhost:4000` → autoscaled `genai-gateway` pool (`gw-1 :4100`, `gw-2 :4101`, `gw-3 :4102`) + Platform Console UI (including **Infrastructure** tab)
+- `genai-lb-guardrails` on `http://localhost:4001` → fixed `genai-guardrails` pool (`gr-1 :4200`, `gr-2 :4201`, L1 + L2 `llm_judge`)
 - `genai-llm-proxy` on `http://localhost:4002` (provider routing + retry/fallback, requires `x-platform-internal-token`)
 - `genai-eval` on `http://localhost:4003` (offline + async online eval)
 - `genai-cm` on `http://localhost:4004` (Conversation Manager)

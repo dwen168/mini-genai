@@ -2,7 +2,7 @@
 
 ## Overview
 
-`genai-gateway` (Port `4000`, `OTEL_SERVICE_NAME=genai-gateway`) is the centralized **Data Plane & Control Plane Gateway** of `mini-genai` (modeled after Portkey LLM Gateway).
+`genai-gateway` (exposed publicly on Port `4000` via `genai-lb`, backed by an autoscaled pool of `gw-1 :4100`, `gw-2 :4101`, `gw-3 :4102`, `OTEL_SERVICE_NAME=genai-gateway`) is the centralized **Data Plane & Control Plane Gateway** of `mini-genai` (modeled after Portkey LLM Gateway). Each instance stamps `x-gateway-instance` on responses; RPM rate limiting is per instance while FinOps daily quotas live in shared SQLite WAL (see [infra-architecture.md](infra-architecture.md)).
 
 It enforces **multi-tenancy**, **RPM rate limiting**, **FinOps daily tenant quotas & cost metering**, **Hybrid Guardrails attestation/fallback**, **authenticated routing to `genai-llm-proxy`**, **async Online Eval**, and serves the **Platform Console UI** (`http://localhost:4000/`).
 

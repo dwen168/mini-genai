@@ -446,6 +446,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           Overview
         </button>
+        <button class="nav-btn" data-tab="infra">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="6" height="6" rx="1"/><rect x="16" y="3" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/><path d="M5 9v3h14V9M12 12v3"/></svg>
+          Infrastructure
+        </button>
 
         <div class="nav-group">
           <div class="nav-group-label">Observability</div>
@@ -528,6 +532,92 @@
             <span class="badge blue">SQLite WAL</span>
           </div>
           <div id="overviewSummary" class="subtitle">Loading...</div>
+        </div>
+      </section>
+
+      <!-- Tab 1b: Infrastructure -->
+      <section id="tab-infra" class="tab">
+        <div id="infraKpis" class="kpi-grid" style="grid-template-columns:repeat(5,1fr);"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Live Topology</h3>
+              <div class="subtitle">Live topology: load balancer, gateway instances, downstream services, agents and the shared datastore.</div>
+            </div>
+            <span id="infraLiveBadge" class="badge ok">● Live (2s poll)</span>
+          </div>
+          <div id="infraTopologyWrap" style="position:relative;">
+            <svg id="infraTopologySvg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible;"></svg>
+            <div id="infraTopology" style="position:relative;z-index:1;display:grid;grid-template-columns:0.95fr 0.85fr 0.95fr 1.1fr 0.95fr 0.85fr;gap:42px;align-items:center;font-size:10.5px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Load Demo</h3>
+              <div class="subtitle">Sends <code>mock/demo</code> chat completions from this browser straight to <code>genai-lb :4000</code> (workspace <code>ws-infra-demo</code>, no agents) so you can watch the gateway pool scale out and in.</div>
+            </div>
+            <span id="demoStatusBadge" class="badge">idle</span>
+          </div>
+          <div class="row" style="margin-bottom:0;flex-wrap:wrap;gap:12px;">
+            <label class="subtitle" for="demoRpsSlider">Target RPS:</label>
+            <input id="demoRpsSlider" type="range" min="5" max="150" step="5" value="65" oninput="updateDemoRpsLabel()" style="width:200px;" />
+            <span id="demoRpsLabel" class="badge blue mono">65 rps</span>
+            <button id="btnStartDemo" class="btn" onclick="startLoadDemo()">▶ Start demo</button>
+            <button id="btnEndDemo" class="btn secondary" onclick="stopLoadDemo()" disabled>■ End demo</button>
+            <button class="btn secondary" onclick="deleteInfraDemoData()">🗑 Delete ws-infra-demo data</button>
+            <span id="demoMsg" class="subtitle"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Autoscaler</h3>
+            <span id="autoscalerBadge" class="badge">steady</span>
+          </div>
+          <div id="autoscalerGrid" class="kpi-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:0;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Gateway Instances behind genai-lb</h3>
+              <div class="subtitle">Drain removes an instance from rotation without stopping it.</div>
+            </div>
+            <div class="row" style="margin-bottom:0;gap:6px;">
+              <span class="subtitle">Strategy:</span>
+              <button id="btnStratRR" class="btn secondary sm" onclick="setLbStrategy('round-robin')">round-robin</button>
+              <button id="btnStratLC" class="btn secondary sm" onclick="setLbStrategy('least-connections')">least-connections</button>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Instance</th><th>State</th><th>Share</th><th>Requests</th><th>Errors</th>
+                <th>RPS (5s)</th><th>In-Flight</th><th>Latency (EWMA)</th><th>RSS</th><th>Up</th><th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="infraInstancesBody"></tbody>
+          </table>
+        </div>
+
+        <div class="split">
+          <div class="card">
+            <div class="card-header"><h3>Load Balancer Events</h3></div>
+            <div id="infraEventsList" class="subtitle" style="max-height:220px;overflow-y:auto;">No events yet.</div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Scaling Notes</h3></div>
+            <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.65;">
+              <li><strong>genai-lb</strong> balances every request across independent gateway processes that share nothing in memory.</li>
+              <li><strong>Autoscaler</strong>: every 5s computes <code>desired = ceil(totalRPS / 50)</code> within <code>[1, 3]</code>; scales out after 10s above target and scales in after 60s below (drain → wait in-flight → stop → deregister).</li>
+              <li><strong>Health checks</strong>: an instance is ejected after 2 failed checks (or immediately on connection refused, with automatic retry) and rejoins after 2 passing checks.</li>
+              <li><strong>Rate limit is per instance</strong>: 60 rpm workspace limit lives in each instance's memory; daily quotas live in SQLite WAL and stay consistent.</li>
+              <li><strong>genai-cm</strong> sessions are in-memory, so CM runs as a single instance.</li>
+            </ul>
+          </div>
         </div>
       </section>
 
@@ -973,6 +1063,7 @@
   <script>
     const TAB_META = {
       overview: { crumb: 'Platform / Overview', title: 'Overview', sub: 'Live health of all 6 PaaS microservices, local SQLite telemetry, and recent activity.' },
+      infra: { crumb: 'Platform / Infrastructure', title: 'Infrastructure', sub: 'Live topology: load balancer, gateway instances, downstream services, agents and the shared datastore.' },
       sessions: { crumb: 'Observability / Sessions', title: 'Sessions', sub: 'Track each customer conversation turn-by-turn across channels and agents.' },
       flow: { crumb: 'Observability / Session Flow', title: 'Session Flow', sub: 'Animate the exact runtime path reconstructed from SQLite OpenTelemetry spans.' },
       traces: { crumb: 'Observability / Traces', title: 'Traces', sub: 'Distributed OpenTelemetry traces across all platform services, stored in local SQLite.' },
@@ -1014,6 +1105,7 @@
 
     function refreshActiveTab() {
       if (activeTab === 'overview') return loadOverview();
+      if (activeTab === 'infra') return loadInfra();
       if (activeTab === 'sessions') return loadSessions();
       if (activeTab === 'traces') return loadTraces();
       if (activeTab === 'guardrails') return loadTemplates();
@@ -1031,6 +1123,385 @@
       if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
       return `${Math.floor(sec / 86400)}d ago`;
     }
+
+    let infraPollTimer = null;
+    let demoTimer = null;
+    let demoSentCount = 0;
+    let demoInFlight = 0;
+
+    function updateDemoRpsLabel() {
+      const val = document.getElementById('demoRpsSlider').value;
+      document.getElementById('demoRpsLabel').textContent = `${val} rps`;
+    }
+
+    function startLoadDemo() {
+      if (demoTimer) return;
+      demoSentCount = 0;
+      document.getElementById('btnStartDemo').disabled = true;
+      document.getElementById('btnEndDemo').disabled = false;
+      document.getElementById('demoMsg').textContent = '';
+
+      demoTimer = setInterval(() => {
+        const targetRps = Number(document.getElementById('demoRpsSlider').value || 65);
+        const badge = document.getElementById('demoStatusBadge');
+        badge.className = 'badge ok';
+        badge.textContent = `running @ ${targetRps} rps (${demoSentCount} sent)`;
+
+        const batch = Math.max(1, Math.round(targetRps / 10));
+        for (let i = 0; i < batch; i += 1) {
+          if (demoInFlight > 180) break;
+          demoInFlight += 1;
+          demoSentCount += 1;
+          fetch('/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-workspace-id': 'ws-infra-demo',
+              'x-business-unit': 'platform-infra',
+              'x-client-id': 'infra-load-demo',
+            },
+            body: JSON.stringify({
+              model: 'mock/demo',
+              agent_id: 'infra-load-demo',
+              session_id: `infra-demo-${Math.floor(Date.now() / 10000)}`,
+              messages: [{ role: 'user', content: 'ping' }],
+            }),
+          }).catch(() => {}).finally(() => { demoInFlight = Math.max(0, demoInFlight - 1); });
+        }
+      }, 100);
+    }
+
+    function stopLoadDemo() {
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+      }
+      document.getElementById('btnStartDemo').disabled = false;
+      document.getElementById('btnEndDemo').disabled = true;
+      const badge = document.getElementById('demoStatusBadge');
+      badge.className = 'badge';
+      badge.textContent = `idle (${demoSentCount} sent)`;
+    }
+
+    async function deleteInfraDemoData() {
+      const msg = document.getElementById('demoMsg');
+      msg.textContent = 'Deleting ws-infra-demo data...';
+      const res = await fetch('/v1/console/infra/demo-data', { method: 'DELETE' }).then((r) => r.json()).catch((e) => ({ error: e.message }));
+      if (res.deleted) {
+        msg.textContent = `Deleted ${res.deletedSpans} spans, ${res.deletedUsageEvents} events, ${res.deletedEvalRuns} eval runs.`;
+      } else {
+        msg.textContent = `Delete failed: ${res.error || 'unknown error'}`;
+      }
+    }
+
+    async function drainBackend(id, isDraining) {
+      await fetch(`/v1/console/infra/${isDraining ? 'undrain' : 'drain'}/${encodeURIComponent(id)}`, { method: 'POST' });
+      loadInfra();
+    }
+
+    async function setLbStrategy(strategy) {
+      await fetch('/v1/console/infra/strategy', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ strategy }),
+      });
+      loadInfra();
+    }
+
+    async function loadInfra() {
+      const data = await fetch('/v1/console/infra').then((r) => r.json()).catch(() => null);
+      if (!data) return;
+
+      const gwLb = data.gatewayLb || {};
+      const grLb = data.guardrailsLb || {};
+      const svcs = data.services || [];
+      const svcsUp = svcs.filter((s) => s.ok).length + (grLb.upBackends > 0 ? 1 : 0);
+      const svcsTotal = svcs.length + 1;
+      const agents = data.agents || {};
+      const host = data.host || {};
+      const ds = data.datastore || {};
+
+      document.getElementById('infraKpis').innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Gateway Instances</div><div class="kpi-value">${gwLb.upBackends ?? 0}/${gwLb.totalBackends ?? 0}</div><div class="kpi-sub">${gwLb.autoscaler?.policy || 'autoscale 1–3 @ 50 rps/inst'}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Gateway Throughput</div><div class="kpi-value">${gwLb.totalRps5s ?? 0} rps</div><div class="kpi-sub">${gwLb.totalRequests ?? 0} via LB · ${gwLb.retries ?? 0} retries · ${gwLb.noUpstream ?? 0} no-upstream</div></div>
+        <div class="kpi-card"><div class="kpi-label">Platform Services</div><div class="kpi-value">${svcsUp}/${svcsTotal}</div><div class="kpi-sub">guardrails ×${grLb.totalBackends ?? 0} via LB, others ×1</div></div>
+        <div class="kpi-card"><div class="kpi-label">Agent Runtimes</div><div class="kpi-value">${agents.processesUp ?? 0}/${agents.processesTotal ?? 0}</div><div class="kpi-sub">${agents.registeredCount ?? 0} registered agents</div></div>
+        <div class="kpi-card"><div class="kpi-label">Host</div><div class="kpi-value">${host.cpus ?? 0} CPUs</div><div class="kpi-sub">load ${host.load1m ?? 0} · ${host.platform || ''}</div></div>
+      `;
+
+      // Live Topology 5 columns
+      const cmSvc = svcs.find((s) => s.name === 'genai-cm') || {};
+      const otherSvcs = svcs.filter((s) => s.name !== 'genai-cm');
+      const gwCards = (gwLb.backends || []).map((b) => {
+        const isSelf = data.servedBy?.instanceId === b.id;
+        return `
+          <div data-topo-id="${b.id}" style="border:1px solid ${b.state === 'UP' ? '#93c5fd' : '#fca5a5'};border-radius:8px;padding:7px 9px;margin-bottom:6px;background:var(--surface);">
+            <div class="row" style="justify-content:space-between;margin-bottom:2px;">
+              <strong style="font-size:11.5px;">genai-gateway ${b.id}</strong>
+              <span class="badge ${b.state === 'UP' ? 'ok' : b.state === 'DRAINING' ? 'warn' : 'err'}" style="font-size:10px;padding:1px 6px;">${b.state}</span>
+            </div>
+            <div class="mono subtitle" style="font-size:10.5px;">:${b.port} · pid ${b.pid || '-'} ${isSelf ? '<span class="badge blue" style="font-size:9.5px;padding:1px 5px;">this page</span>' : ''}</div>
+            <div class="subtitle" style="font-size:10.5px;">${b.rps5s} rps · ${b.inFlight} in-flight · ${b.latencyEwmaMs} ms</div>
+          </div>
+        `;
+      }).join('');
+
+      const grCards = (grLb.backends || []).map((b) => `
+        <div class="row" style="justify-content:space-between;margin-bottom:1px;font-size:10.5px;">
+          <span class="mono">${b.id} :${b.port} · ${b.rps5s} rps</span>
+          <span class="mono">${b.sharePct}%</span>
+        </div>
+      `).join('');
+
+      const otelSvc = otherSvcs.find((s) => s.name === 'genai-otel-collector') || { name: 'genai-otel-collector', port: 4318, ok: false, latencyMs: 0, data: {} };
+      const midSvcs = otherSvcs.filter((s) => s.name !== 'genai-otel-collector');
+
+      document.getElementById('infraTopology').innerHTML = `
+        <div>
+          <div class="nav-group-label" style="padding-left:0;font-size:10px;">CALLERS</div>
+          <div data-topo-id="cm" style="border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:6px;background:var(--surface);">
+            <div class="row" style="justify-content:space-between;margin-bottom:2px;"><strong style="font-size:11.5px;">genai-cm</strong><span class="dot ${cmSvc.ok ? 'ok' : 'err'}"></span></div>
+            <div class="mono subtitle" style="font-size:10.5px;">pid ${cmSvc.data?.pid || '-'} · :4004</div>
+            <div class="subtitle" style="font-size:10.5px;">Conversation manager -> agents</div>
+          </div>
+          <div data-topo-id="agents" style="border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:6px;background:var(--surface);">
+            <div class="row" style="justify-content:space-between;margin-bottom:2px;"><strong style="font-size:11.5px;">Agent runtimes</strong><span class="dot ${agents.processesUp > 0 ? 'ok' : 'err'}"></span></div>
+            <div class="subtitle" style="font-size:10.5px;">${agents.processesUp ?? 0}/${agents.processesTotal ?? 0} up · ${agents.registeredCount ?? 0} via SDK</div>
+          </div>
+          <div data-topo-id="eval-batch" style="border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:var(--surface);">
+            <strong style="font-size:11.5px;">Batch / Eval / Load Demo</strong>
+            <div class="subtitle" style="font-size:10.5px;">Direct to :4000, bypasses CM &amp; Agents</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="nav-group-label" style="padding-left:0;font-size:10px;">LOAD BALANCER :4000</div>
+          <div data-topo-id="lb-gw" style="border:2px solid #93c5fd;border-radius:8px;padding:9px 10px;background:var(--surface-subtle);">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+              <strong style="font-size:12px;">genai-lb</strong>
+              <span class="badge blue" style="font-size:10px;padding:1px 6px;">${gwLb.strategy || 'round-robin'}</span>
+            </div>
+            <div class="mono subtitle" style="font-size:10.5px;">pid ${gwLb.pid || '-'} · :4000 (public)</div>
+            <div class="subtitle" style="font-size:10.5px;margin-top:2px;">L7 · per-request · retry on refuse</div>
+            <div class="subtitle" style="font-size:10.5px;">GET /health 2s · ${gwLb.upBackends ?? 0}/${gwLb.totalBackends ?? 0} UP</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="nav-group-label" style="padding-left:0;font-size:10px;">GATEWAY INSTANCES</div>
+          ${gwCards || '<div class="subtitle">No backends</div>'}
+        </div>
+
+        <div>
+          <div class="nav-group-label" style="padding-left:0;font-size:10px;">PLATFORM SERVICES</div>
+          <div data-topo-id="gr-lb" style="border:1px solid #93c5fd;border-radius:8px;padding:7px 9px;margin-bottom:6px;background:var(--surface);">
+            <div class="row" style="justify-content:space-between;margin-bottom:2px;">
+              <strong style="font-size:11.5px;">genai-guardrails</strong>
+              <span class="badge blue" style="font-size:10px;padding:1px 6px;">${grLb.upBackends ?? 0}/${grLb.totalBackends ?? 0} via LB</span>
+            </div>
+            <div class="mono subtitle" style="font-size:10.5px;">genai-lb-guardrails :4001 · ${grLb.strategy || 'round-robin'}</div>
+            ${grCards}
+          </div>
+          ${midSvcs.map((s) => `
+            <div data-topo-id="${s.name}" style="border:1px solid var(--border);border-radius:8px;padding:6px 9px;margin-bottom:5px;background:var(--surface);">
+              <div class="row" style="justify-content:space-between;margin-bottom:1px;">
+                <strong style="font-size:11.5px;">${s.name}</strong><span class="dot ${s.ok ? 'ok' : 'err'}"></span>
+              </div>
+              <div class="mono subtitle" style="font-size:10.5px;">pid ${s.data?.pid || '-'} · :${s.port} · ${s.latencyMs}ms</div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div>
+          <div class="nav-group-label" style="padding-left:0;font-size:10px;">TELEMETRY &amp; MODELS</div>
+          <div data-topo-id="genai-otel-collector" style="border:1px solid #c4b5fd;border-radius:8px;padding:7px 9px;margin-bottom:8px;background:var(--surface);">
+            <div class="row" style="justify-content:space-between;margin-bottom:2px;">
+              <strong style="font-size:11px;">genai-otel-collector</strong><span class="dot ${otelSvc.ok ? 'ok' : 'err'}"></span>
+            </div>
+            <div class="mono subtitle" style="font-size:10px;">pid ${otelSvc.data?.pid || '-'} · :4318 · ${otelSvc.latencyMs}ms</div>
+            <div class="subtitle" style="font-size:10px;">OTLP ingest → spans</div>
+          </div>
+          <div data-topo-id="models" style="border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:var(--surface);">
+            <strong style="font-size:11px;">Foundation models</strong>
+            <div class="subtitle" style="font-size:10px;">Ollama · OpenAI · Gemini · mock</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="nav-group-label" style="padding-left:0;font-size:10px;">DATASTORE</div>
+          <div data-topo-id="sqlite" style="border:1px solid #93c5fd;border-radius:8px;padding:9px 10px;background:var(--surface-subtle);">
+            <div class="row" style="justify-content:space-between;margin-bottom:3px;"><strong style="font-size:11.5px;">SQLite</strong><span class="badge blue" style="font-size:10px;padding:1px 6px;">${ds.mode || 'WAL'}</span></div>
+            <div class="mono subtitle" style="font-size:10px;">db ${ds.dbMb ?? 0} MB · wal ${ds.walMb ?? 0} MB</div>
+            <div class="subtitle" style="font-size:10px;">1 write lock · shared store</div>
+            <div class="subtitle" style="font-size:10px;">spans · eval · registry · quotas</div>
+          </div>
+        </div>
+      `;
+
+      lastInfraSnapshot = { gwLb, grLb };
+      requestAnimationFrame(() => drawInfraTopologyLines(gwLb, grLb));
+
+      // Autoscaler
+      const asc = gwLb.autoscaler || {};
+      const cap = asc.capacityRps || ((gwLb.upBackends || 1) * 50);
+      const loadPct = cap > 0 ? Math.min(100, Math.round(((gwLb.totalRps5s || 0) / cap) * 100)) : 0;
+      document.getElementById('autoscalerBadge').textContent = asc.decision || 'steady';
+      document.getElementById('autoscalerGrid').innerHTML = `
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Policy</div><div class="kpi-value" style="font-size:17px;">${asc.policy || '50 rps / inst'}</div><div class="kpi-sub">range 1–3 · every 5s</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Total Load</div><div class="kpi-value" style="font-size:17px;">${gwLb.totalRps5s ?? 0} rps</div><div class="kpi-sub">${loadPct}% of ${cap} rps capacity</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Instances</div><div class="kpi-value" style="font-size:17px;">${asc.current ?? gwLb.totalBackends ?? 0} → ${asc.desired ?? gwLb.totalBackends ?? 0}</div><div class="kpi-sub">current → desired</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Decision</div><div class="kpi-value" style="font-size:16px;">${asc.decision || 'Steady'}</div><div class="kpi-sub">out 10s · in 60s</div></div>
+        <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Last Action</div><div class="kpi-value" style="font-size:13px;">${asc.lastAction || '—'}</div></div>
+      `;
+
+      // Strategy buttons
+      document.getElementById('btnStratRR').className = gwLb.strategy === 'round-robin' ? 'btn sm' : 'btn secondary sm';
+      document.getElementById('btnStratLC').className = gwLb.strategy === 'least-connections' ? 'btn sm' : 'btn secondary sm';
+
+      // Instances table
+      document.getElementById('infraInstancesBody').innerHTML = (gwLb.backends || []).map((b) => {
+        const isSelf = data.servedBy?.instanceId === b.id;
+        const isDraining = b.state === 'DRAINING';
+        const stCls = b.state === 'UP' ? 'ok' : isDraining ? 'warn' : 'err';
+        return `
+          <tr>
+            <td class="mono"><strong>${b.id}</strong> :${b.port} · pid ${b.pid || '-'} ${isSelf ? '<span class="badge blue">this page</span>' : ''}</td>
+            <td><span class="badge ${stCls}">${b.state}</span></td>
+            <td>
+              <div class="row" style="margin-bottom:0;gap:6px;">
+                <div style="width:60px;height:6px;background:var(--surface-subtle);border-radius:3px;overflow:hidden;"><div style="height:100%;width:${b.sharePct}%;background:var(--accent);"></div></div>
+                <span class="mono" style="font-size:11.5px;">${b.sharePct}%</span>
+              </div>
+            </td>
+            <td class="mono">${b.requests}</td>
+            <td class="mono">${b.errors}</td>
+            <td class="mono">${b.rps5s}</td>
+            <td class="mono">${b.inFlight}</td>
+            <td class="mono">${b.latencyEwmaMs} ms</td>
+            <td class="mono">${b.rssMb ?? '-'} MB</td>
+            <td class="mono">${b.uptimeSec ?? '-'}s</td>
+            <td><button class="btn secondary sm" onclick="drainBackend('${b.id}', ${isDraining})">${isDraining ? 'Undrain' : 'Drain'}</button></td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="11" class="subtitle">No gateway backends registered.</td></tr>';
+
+      // LB Events
+      document.getElementById('infraEventsList').innerHTML = (gwLb.events || []).map((ev) => `
+        <div style="padding:4px 0;border-bottom:1px solid var(--border);font-size:12px;">
+          <span class="mono subtitle">${new Date(ev.time).toLocaleTimeString()}</span>
+          <strong>${ev.backendId}</strong> ${ev.from} → <strong>${ev.to}</strong> (${ev.reason})
+        </div>
+      `).join('') || '<div class="subtitle">No state transitions yet.</div>';
+    }
+
+    let lastInfraSnapshot = null;
+
+    function drawInfraTopologyLines(gwLb, grLb) {
+      const wrap = document.getElementById('infraTopologyWrap');
+      const svg = document.getElementById('infraTopologySvg');
+      if (!wrap || !svg) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      if (wrapRect.width === 0) return;
+
+      const getBox = (id) => {
+        const el = wrap.querySelector(`[data-topo-id="${id}"]`);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left - wrapRect.left,
+          right: r.right - wrapRect.left,
+          midY: r.top - wrapRect.top + r.height / 2,
+        };
+      };
+
+      const totalRps = Number(gwLb?.totalRps5s || 0);
+      const grRps = Number(grLb?.totalRps5s || 0);
+      const durForRps = (rps) => `${Math.max(0.35, Math.min(3.0, 3.0 - Math.log1p(Math.max(0, rps)) * 0.58)).toFixed(2)}s`;
+      const dotsForRps = (rps) => (rps <= 0 ? 0 : rps >= 60 ? 3 : rps >= 20 ? 2 : 1);
+
+      const edges = [];
+      const addEdge = (fromId, toId, { color = '#3b82f6', dashed = false, rps = 0, dotColor = '#10b981', delay = 0 } = {}) => {
+        const a = getBox(fromId);
+        const b = getBox(toId);
+        if (!a || !b) return;
+        const x1 = a.right;
+        const y1 = a.midY;
+        const x2 = b.left;
+        const y2 = b.midY;
+        const cx = (x1 + x2) / 2;
+        const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx.toFixed(1)} ${y1.toFixed(1)}, ${cx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        edges.push({ d, color, dashed, rps, dotColor, delay });
+      };
+
+      // Callers -> genai-lb
+      const isLoadDemoActive = Boolean(demoTimer);
+      addEdge('cm', 'lb-gw', { color: '#64748b', dashed: true, rps: 0 });
+      addEdge('agents', 'lb-gw', {
+        color: !isLoadDemoActive && totalRps > 0 ? '#2563eb' : '#64748b',
+        dashed: isLoadDemoActive || totalRps === 0,
+        rps: !isLoadDemoActive ? totalRps : 0,
+        dotColor: '#2563eb',
+      });
+      addEdge('eval-batch', 'lb-gw', {
+        color: isLoadDemoActive || totalRps > 0 ? '#2563eb' : '#64748b',
+        dashed: !(isLoadDemoActive || totalRps > 0),
+        rps: isLoadDemoActive ? totalRps : 0,
+        dotColor: '#2563eb',
+      });
+
+      // genai-lb -> gw-*
+      const gwBackends = gwLb?.backends || [];
+      gwBackends.forEach((b, i) => {
+        const isUp = b.state === 'UP';
+        const isDraining = b.state === 'DRAINING';
+        const bRps = isUp ? Number(b.rps5s || 0) : 0;
+        const color = isUp ? '#2563eb' : isDraining ? '#d97706' : '#dc2626';
+        addEdge('lb-gw', b.id, {
+          color,
+          dashed: !isUp,
+          rps: bRps,
+          dotColor: '#10b981',
+          delay: i * 0.18,
+        });
+
+        if (isUp) {
+          addEdge(b.id, 'gr-lb', { color: '#64748b', dashed: true, rps: Math.min(bRps, grRps || bRps), dotColor: '#3b82f6', delay: i * 0.15 });
+          addEdge(b.id, 'genai-llm-proxy', { color: '#3b82f6', rps: bRps, dotColor: '#10b981', delay: i * 0.22 });
+          addEdge(b.id, 'genai-eval', { color: '#7c3aed', dashed: true, rps: bRps, dotColor: '#8b5cf6', delay: i * 0.28 });
+        }
+      });
+
+      // Col 4 -> Col 5 (Telemetry & Models) -> Col 6 (SQLite)
+      addEdge('gr-lb', 'genai-otel-collector', { color: '#8b5cf6', dashed: true, rps: grRps || totalRps, dotColor: '#8b5cf6', delay: 0.1 });
+      addEdge('genai-llm-proxy', 'genai-otel-collector', { color: '#8b5cf6', dashed: true, rps: totalRps, dotColor: '#8b5cf6', delay: 0.2 });
+      addEdge('genai-llm-proxy', 'models', { color: '#ca8a04', rps: totalRps, dotColor: '#eab308', delay: 0.15 });
+      addEdge('genai-eval', 'genai-otel-collector', { color: '#8b5cf6', dashed: true, rps: totalRps, dotColor: '#8b5cf6', delay: 0.25 });
+      addEdge('genai-registry', 'genai-otel-collector', { color: '#8b5cf6', dashed: true, rps: !isLoadDemoActive ? totalRps : 0, dotColor: '#8b5cf6', delay: 0.3 });
+      addEdge('genai-otel-collector', 'sqlite', { color: '#6366f1', dashed: true, rps: totalRps, dotColor: '#6366f1', delay: 0.2 });
+      addEdge('genai-eval', 'sqlite', { color: '#6366f1', dashed: true, rps: totalRps, dotColor: '#6366f1', delay: 0.3 });
+      addEdge('genai-registry', 'sqlite', { color: '#6366f1', dashed: true, rps: 0 });
+
+      svg.innerHTML = edges.map((e, idx) => {
+        const count = dotsForRps(e.rps);
+        const dur = durForRps(e.rps);
+        const durNum = parseFloat(dur);
+        const dots = Array.from({ length: count }, (_, k) => {
+          const begin = (e.delay + (k * durNum) / count).toFixed(2);
+          return `<circle r="3.6" fill="${e.dotColor}" opacity="0.92"><animateMotion dur="${dur}" begin="${begin}s" repeatCount="indefinite" path="${e.d}" /></circle>`;
+        }).join('');
+        return `<path id="topo-path-${idx}" d="${e.d}" fill="none" stroke="${e.color}" stroke-width="1.6" stroke-opacity="0.65" ${e.dashed ? 'stroke-dasharray="5 4"' : ''} />${dots}`;
+      }).join('');
+    }
+
+    window.addEventListener('resize', () => {
+      if (activeTab === 'infra' && lastInfraSnapshot) {
+        drawInfraTopologyLines(lastInfraSnapshot.gwLb, lastInfraSnapshot.grLb);
+      }
+    });
+
+    setInterval(() => {
+      if (activeTab === 'infra') loadInfra();
+    }, 2000);
 
     async function loadOverview() {
       const [healthRes, tracesRes, runsRes] = await Promise.all([

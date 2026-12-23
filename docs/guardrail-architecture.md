@@ -5,7 +5,7 @@
 `mini-genai` implements **Hybrid Guardrails Enforcement** — combining the flexibility of **Caller-Invoked Tenant Rules** with **Mandatory Platform Baseline Enforcement** so no request can bypass compliance:
 
 1. **Caller-Invoked Path (`@mini-genai/sdk` / `genai-cm` / `agents/*`)**:
-   - Callers invoke `genai-guardrails` (`:4001`) with their chosen **Rule Template** and **App Custom Rules**.
+   - Callers invoke `genai-guardrails` (`:4001` via `genai-lb-guardrails`, load-balanced across fixed `gr-1 :4200` and `gr-2 :4201`; see [infra-architecture.md](infra-architecture.md)) with their chosen **Rule Template** and **App Custom Rules**.
    - When input passes, `genai-guardrails` issues a short-lived HMAC-SHA256 attestation token (`guardrailToken`, bound to `sanitizedMessages` hash + TTL via [attestation.js](../genai-platform/src/security/attestation.js)).
    - `@mini-genai/sdk` forwards `x-guardrail-token` to `genai-gateway` (`:4000`), which verifies the signature (`guardrailMode: "attested_by_sdk"`) and avoids duplicate baseline checks.
 2. **Mandatory Gateway Baseline Fallback (`genai-gateway :4000`)**:

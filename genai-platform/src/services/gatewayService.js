@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -19,12 +21,16 @@ import {
   getFinOpsAnalytics,
   getEvalAnalytics,
   getGuardrailsAnalytics,
+  listRegisteredAgents,
+  deleteInfraDemoData,
 } from '../db/localDb.js';
 import { verifyGuardrailToken } from '../security/attestation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SERVICE_NAME = process.env.OTEL_SERVICE_NAME || 'genai-gateway';
+const INSTANCE_ID = process.env.GATEWAY_INSTANCE_ID || 'gw-1';
+const GATEWAY_LB_URL = process.env.GATEWAY_LB_URL || 'http://localhost:4000';
 const PORT = config.services.gatewayPort;
 const GUARDRAILS_URL = config.services.guardrailsUrl;
 const LLM_PROXY_URL = config.services.llmProxyUrl;
@@ -51,6 +57,10 @@ function checkRateLimit(workspaceId, limitOverride) {
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+app.use((_req, res, next) => {
+  res.setHeader('x-gateway-instance', INSTANCE_ID);
+  next();
+});
 app.use(express.static(path.join(__dirname, '../../public')));
 app.use(createRequestLogger(SERVICE_NAME));
 
@@ -70,7 +80,11 @@ app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: SERVICE_NAME,
+    instanceId: INSTANCE_ID,
     port: PORT,
+    pid: process.pid,
+    rssMb: Math.round(process.memoryUsage().rss / 1048576),
+    uptimeSec: Math.round(process.uptime()),
     contentInspection: false,
     rateLimitRpm: config.gateway.rateLimitRpm,
     downstream: {
@@ -258,6 +272,118 @@ app.get('/v1/console/health', async (_req, res) => {
     })
   );
   res.json({ services: results });
+});
+
+async function probeJson(url, timeoutMs = 1000) {
+  const start = performance.now();
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok, latencyMs: Math.round(performance.now() - start), data };
+  } catch (err) {
+    return { ok: false, latencyMs: Math.round(performance.now() - start), error: err.message };
+  }
+}
+
+app.get('/v1/console/infra', async (_req, res) => {
+  const serviceTargets = [
+    { name: 'genai-llm-proxy', port: config.services.llmProxyPort, url: `${LLM_PROXY_URL}/health`, role: 'Model router · 1 instance' },
+    { name: 'genai-eval', port: config.services.evalPort, url: `${EVAL_URL}/health`, role: 'Evaluation · 1 instance' },
+    { name: 'genai-registry', port: config.services.registryPort, url: `${config.services.registryUrl}/health`, role: 'Agent directory · 1 instance' },
+    { name: 'genai-otel-collector', port: config.services.otelCollectorPort, url: `${config.services.otelCollectorUrl}/health`, role: 'Telemetry ingest · 1 instance' },
+    { name: 'genai-cm', port: config.services.cmPort, url: `${config.services.cmUrl}/health`, role: 'Conversation manager -> agents' },
+  ];
+
+  const registeredAgents = listRegisteredAgents({ enabledOnly: true });
+  const uniqueHealthUrls = new Map();
+  for (const a of registeredAgents) {
+    const hUrl = a.healthUrl || (a.endpointUrl ? `${a.endpointUrl.replace(/\/+$/, '')}/health` : '');
+    if (hUrl && !uniqueHealthUrls.has(hUrl)) uniqueHealthUrls.set(hUrl, a.agentId);
+  }
+
+  const [gwLbRes, grLbRes, svcResults, agentResults] = await Promise.all([
+    probeJson(`${GATEWAY_LB_URL}/lb/status`),
+    probeJson(`${GUARDRAILS_URL}/lb/status`),
+    Promise.all(serviceTargets.map(async (t) => ({ ...t, ...(await probeJson(t.url)) }))),
+    Promise.all(
+      Array.from(uniqueHealthUrls.entries()).map(async ([url, label]) => ({
+        label,
+        url,
+        ...(await probeJson(url, 700)),
+      }))
+    ),
+  ]);
+
+  const dbPath = process.env.LOCAL_DB_PATH || path.join(__dirname, '../../data/platform.db');
+  const walPath = `${dbPath}-wal`;
+  const dbMb = fs.existsSync(dbPath) ? Number((fs.statSync(dbPath).size / 1048576).toFixed(1)) : 0;
+  const walMb = fs.existsSync(walPath) ? Number((fs.statSync(walPath).size / 1048576).toFixed(1)) : 0;
+
+  res.json({
+    servedBy: {
+      instanceId: INSTANCE_ID,
+      port: PORT,
+      pid: process.pid,
+    },
+    gatewayLb: gwLbRes.ok ? gwLbRes.data : null,
+    guardrailsLb: grLbRes.ok ? grLbRes.data : null,
+    services: svcResults,
+    agents: {
+      registeredCount: registeredAgents.length,
+      processesUp: agentResults.filter((a) => a.ok).length,
+      processesTotal: agentResults.length,
+      details: agentResults,
+    },
+    datastore: {
+      mode: 'WAL',
+      dbMb,
+      walMb,
+    },
+    host: {
+      cpus: os.cpus().length,
+      load1m: Number(os.loadavg()[0].toFixed(2)),
+      platform: `${os.type()} ${os.arch()}`,
+    },
+  });
+});
+
+app.post('/v1/console/infra/drain/:id', async (req, res) => {
+  try {
+    const r = await forwardJson(`${GATEWAY_LB_URL}/lb/backends/${encodeURIComponent(req.params.id)}/drain`, { method: 'POST' });
+    res.status(r.status).json(r.data);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post('/v1/console/infra/undrain/:id', async (req, res) => {
+  try {
+    const r = await forwardJson(`${GATEWAY_LB_URL}/lb/backends/${encodeURIComponent(req.params.id)}/undrain`, { method: 'POST' });
+    res.status(r.status).json(r.data);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.put('/v1/console/infra/strategy', async (req, res) => {
+  try {
+    const r = await forwardJson(`${GATEWAY_LB_URL}/lb/strategy`, {
+      method: 'PUT',
+      body: JSON.stringify(req.body || {}),
+    });
+    res.status(r.status).json(r.data);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.delete('/v1/console/infra/demo-data', (_req, res) => {
+  try {
+    const result = deleteInfraDemoData();
+    res.json({ deleted: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get('/v1/console/traces', (req, res) => {
