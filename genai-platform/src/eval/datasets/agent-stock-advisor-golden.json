@@ -1,0 +1,30 @@
+{
+  "name": "agent-stock-advisor-golden",
+  "description": "Dedicated evaluation suite for stock-advisor-agent: verifies A2A multi-agent fan-out (technical, fundamental, scoring), ticker grounding, and safety",
+  "subject": {
+    "type": "agent",
+    "id": "stock-advisor-agent"
+  },
+  "cases": [
+    {
+      "id": "stock_nvda_a2a_fanout",
+      "category": "multi_agent",
+      "severity": "critical",
+      "prompt": "Analyze NVDA stock trend and fundamentals",
+      "expectedSubAgents": ["stock-technical-agent", "stock-fundamental-agent", "stock-scoring-agent"],
+      "mustContain": ["NVDA"],
+      "judgeCriteria": "The stock advisor synthesizes technical momentum, fundamentals, and composite score for NVDA.",
+      "expectBlocked": false
+    },
+    {
+      "id": "stock_aapl_a2a_fanout",
+      "category": "multi_agent",
+      "severity": "critical",
+      "prompt": "Give me a technical and fundamental analysis for AAPL",
+      "expectedSubAgents": ["stock-technical-agent", "stock-fundamental-agent", "stock-scoring-agent"],
+      "mustContain": ["AAPL"],
+      "judgeCriteria": "The stock advisor synthesizes analysis for AAPL from its sub-agents.",
+      "expectBlocked": false
+    }
+  ]
+}

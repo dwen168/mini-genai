@@ -257,6 +257,7 @@ app.get('/v1/console/health', async (_req, res) => {
     { name: 'genai-eval', url: `${EVAL_URL}/health` },
     { name: 'genai-cm', url: `${config.services.cmUrl}/health` },
     { name: 'genai-registry', url: `${config.services.registryUrl}/health` },
+    { name: 'genai-app-registry', url: `${config.services.appRegistryUrl}/health` },
     { name: 'genai-otel-collector', url: `${config.services.otelCollectorUrl}/health` },
     { name: 'genai-agent', url: `${config.services.agentUrl}/health` },
   ];
@@ -290,6 +291,7 @@ app.get('/v1/console/infra', async (_req, res) => {
     { name: 'genai-llm-proxy', port: config.services.llmProxyPort, url: `${LLM_PROXY_URL}/health`, role: 'Model router · 1 instance' },
     { name: 'genai-eval', port: config.services.evalPort, url: `${EVAL_URL}/health`, role: 'Evaluation · 1 instance' },
     { name: 'genai-registry', port: config.services.registryPort, url: `${config.services.registryUrl}/health`, role: 'Agent directory · 1 instance' },
+    { name: 'genai-app-registry', port: config.services.appRegistryPort, url: `${config.services.appRegistryUrl}/health`, role: 'App directory · 1 instance' },
     { name: 'genai-otel-collector', port: config.services.otelCollectorPort, url: `${config.services.otelCollectorUrl}/health`, role: 'Telemetry ingest · 1 instance' },
     { name: 'genai-cm', port: config.services.cmPort, url: `${config.services.cmUrl}/health`, role: 'Conversation manager -> agents' },
   ];
@@ -505,6 +507,52 @@ app.put('/v1/registry/agents/:agentId', async (req, res) => {
 app.delete('/v1/registry/agents/:agentId', async (req, res) => {
   try {
     const r = await forwardJson(`${config.services.registryUrl}/v1/registry/agents/${encodeURIComponent(req.params.agentId)}`, {
+      method: 'DELETE',
+    });
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
+});
+
+app.get('/v1/registry/apps', async (req, res) => {
+  try {
+    const qs = new URLSearchParams(req.query).toString();
+    const url = `${config.services.appRegistryUrl}/v1/registry/apps${qs ? `?${qs}` : ''}`;
+    const r = await forwardJson(url);
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
+});
+
+app.post('/v1/registry/apps', async (req, res) => {
+  try {
+    const r = await forwardJson(`${config.services.appRegistryUrl}/v1/registry/apps`, {
+      method: 'POST',
+      body: JSON.stringify(req.body || {}),
+    });
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
+});
+
+app.put('/v1/registry/apps/:appId', async (req, res) => {
+  try {
+    const r = await forwardJson(`${config.services.appRegistryUrl}/v1/registry/apps/${encodeURIComponent(req.params.appId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(req.body || {}),
+    });
+    return res.status(r.status).json(r.data);
+  } catch (err) {
+    return res.status(502).json({ error: { message: err.message } });
+  }
+});
+
+app.delete('/v1/registry/apps/:appId', async (req, res) => {
+  try {
+    const r = await forwardJson(`${config.services.appRegistryUrl}/v1/registry/apps/${encodeURIComponent(req.params.appId)}`, {
       method: 'DELETE',
     });
     return res.status(r.status).json(r.data);

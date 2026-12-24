@@ -5,6 +5,7 @@ A lightweight, centralised GenAI platform demo with **7 shared PaaS services** (
 - **Centralised PaaS Platform (`genai-platform/`)**:
   - `genai-cm` (`:4004`) — Multi-channel Conversation Manager (shared session memory, inbound rule check, dynamic intent routing via `genai-registry`, and Human Handoff `eject/transfer`)
   - `genai-registry` (`:4006`) — Agent & MCP Registry (directory, intent/capability resolution, `/health` probing, per-agent LLM & guardrail binding)
+  - `genai-app-registry` (`:4007`) — Dedicated App Registry (`app_registry`, business app entrypoints, guardrail policies, and release-gate E2E Eval bindings)
   - `genai-gateway` (`:4000` via `genai-lb`) — L7 load-balanced & HPA-autoscaled (`gw-1..3` on `:4100–:4102`), Portkey-style LLM Gateway + Console UI (`http://localhost:4000/`, including live **Infrastructure** topology & Load Demo) (FinOps daily quotas & immutable `usage_events` analytics, Hybrid Guardrails token verification / baseline fallback, multi-tenant headers, rate limits, retry/fallback)
   - `genai-guardrails` (`:4001` via `genai-lb-guardrails`) — L7 load-balanced fixed pool (`gr-1..2` on `:4200–:4201`), Hybrid Policy Engine (`baseline + template + app customRules`, L1 + L2 `llm_judge`, issues signed `guardrailToken`)
   - `genai-llm-proxy` (`:4002`) — Model router for Ollama (auto-discovered), OpenAI, Google Gemini, and `mock/demo` (protected by `x-platform-internal-token`)
@@ -94,10 +95,13 @@ mini-genai/
 │       ├── eval/
 │       │   ├── evaluators.js                 # Offline & Online evaluation metrics (+ LLM-as-a-Judge)
 │       │   └── datasets/
-│       │       └── chatbot-golden.json       # Golden regression dataset for Offline Eval
+│       │       ├── app-demo-chatbot-journeys.json  # App E2E journeys suite (demo-chatbot)
+│       │       ├── app-demo-chatbot-policy.json    # App policy & guardrails suite (demo-chatbot)
+│       │       └── agent-*-golden.json             # Dedicated capability suites per Agent
 │       └── services/
 │           ├── cmService.js                  # genai-cm (:4004) — Conversation Manager
 │           ├── registryService.js            # genai-registry (:4006) — Agent & MCP Registry
+│           ├── appRegistryService.js         # genai-app-registry (:4007) — App Registry
 │           ├── loadBalancerService.js        # genai-lb (:4000) & genai-lb-guardrails (:4001) L7 LB
 │           ├── gatewayService.js             # genai-gateway (:4100-4102) — Gateway, FinOps & Console
 │           ├── guardrailsService.js          # genai-guardrails (:4200-4201) — Policy & Attestation API

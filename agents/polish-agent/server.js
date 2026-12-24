@@ -77,6 +77,20 @@ app.post('/handle', async (req, res) => {
     const chosenStyle = explicitStyle || detectStyle(messages);
 
     if (!chosenStyle) {
+      const grCheck = await genai.guardrails.evaluate({
+        messages,
+        direction: 'input',
+        sessionId,
+      });
+      if (!grCheck.ok || !grCheck.data?.allowed) {
+        return res.status(403).json({
+          error: {
+            type: 'guardrail_violation',
+            message: `Request blocked by guardrails: ${(grCheck.data?.reasons || []).join('; ')}`,
+          },
+          traceId: grCheck.data?.traceId || null,
+        });
+      }
       return res.json({
         agent: 'polish-agent',
         needsStyleSelection: true,

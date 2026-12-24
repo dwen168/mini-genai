@@ -38,6 +38,22 @@ export function getDb() {
   if (!cols.some((c) => c.name === 'session_id')) {
     db.exec(`ALTER TABLE spans ADD COLUMN session_id TEXT;`);
   }
+  const agentCols = db.prepare(`PRAGMA table_info(agent_registry)`).all();
+  if (!agentCols.some((c) => c.name === 'eval_dataset')) {
+    db.exec(`ALTER TABLE agent_registry ADD COLUMN eval_dataset TEXT DEFAULT '';`);
+  }
+  const appCols = db.prepare(`PRAGMA table_info(app_registry)`).all();
+  if (!appCols.some((c) => c.name === 'eval_dataset')) {
+    db.exec(`ALTER TABLE app_registry ADD COLUMN eval_dataset TEXT DEFAULT '';`);
+  }
+  db.exec(`
+    UPDATE agent_registry SET cm_routable = 0 WHERE agent_type = 'a2a_subagent';
+    UPDATE app_registry SET eval_dataset = 'app-e2e-golden' WHERE app_id = 'demo-chatbot' AND (eval_dataset IS NULL OR eval_dataset = '');
+    UPDATE agent_registry SET eval_dataset = 'agent-calculator-golden' WHERE agent_id = 'calculator-agent' AND (eval_dataset IS NULL OR eval_dataset = '');
+    UPDATE agent_registry SET eval_dataset = 'agent-stock-advisor-golden' WHERE agent_id = 'stock-advisor-agent' AND (eval_dataset IS NULL OR eval_dataset = '');
+    UPDATE agent_registry SET eval_dataset = 'agent-support-golden' WHERE agent_id = 'support-agent' AND (eval_dataset IS NULL OR eval_dataset = '');
+    UPDATE agent_registry SET eval_dataset = 'agent-polish-golden' WHERE agent_id = 'polish-agent' AND (eval_dataset IS NULL OR eval_dataset = '');
+  `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_spans_session_id ON spans(session_id);`);
   db.exec(`
 
@@ -110,8 +126,26 @@ export function getDb() {
     CREATE INDEX IF NOT EXISTS idx_usage_events_created_at ON usage_events(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_usage_events_agent_id ON usage_events(agent_id);
     CREATE INDEX IF NOT EXISTS idx_usage_events_workspace_id ON usage_events(workspace_id);
+
+    CREATE TABLE IF NOT EXISTS app_registry (
+      app_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      entry_type TEXT DEFAULT 'cm',
+      endpoint_url TEXT NOT NULL,
+      invoke_path TEXT DEFAULT '/v1/conversations/turns',
+      health_url TEXT DEFAULT '',
+      channel TEXT DEFAULT 'web',
+      default_model TEXT DEFAULT 'mock/demo',
+      guardrail_template TEXT DEFAULT 'customer-support',
+      custom_rules_json TEXT DEFAULT '[]',
+      workspace_id TEXT DEFAULT 'ws-default',
+      enabled INTEGER DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
   `);
   seedDefaultAgents(db);
+  seedDefaultApps(db);
   db.prepare(`
     INSERT OR IGNORE INTO tenant_quotas (workspace_id, daily_request_limit, enabled, updated_at)
     VALUES ('__default__', 10, 1, ?)
@@ -216,7 +250,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     defaultModel: '',
     fallbackModel: 'mock/demo',
     guardrailTemplate: 'default',
-    intentKeywords: ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla'],
+    intentKeywords: ['stock', 'ticker', 'aapl', 'nvda', 'cba', 'tsla', 'technical', 'fundamental', 'valuation'],
     capabilities: ['a2a', 'stock-analysis'],
     cmRoutable: true,
     enabled: true,
@@ -234,7 +268,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     guardrailTemplate: 'default',
     intentKeywords: ['technical'],
     capabilities: ['a2a:technical-analysis'],
-    cmRoutable: true,
+    cmRoutable: false,
     enabled: true,
   },
   {
@@ -250,7 +284,7 @@ const DEFAULT_REGISTERED_AGENTS = [
     guardrailTemplate: 'default',
     intentKeywords: ['fundamental'],
     capabilities: ['a2a:fundamental-analysis'],
-    cmRoutable: true,
+    cmRoutable: false,
     enabled: true,
   },
   {
@@ -514,6 +548,7 @@ function mapAgentRow(row) {
     defaultModel: row.default_model || '',
     fallbackModel: row.fallback_model || 'mock/demo',
     guardrailTemplate: row.guardrail_template || 'default',
+    evalDataset: row.eval_dataset || '',
     intentKeywords,
     capabilities,
     cmRoutable: Boolean(row.cm_routable),
@@ -559,8 +594,8 @@ export function upsertRegisteredAgent(agent) {
     INSERT INTO agent_registry (
       agent_id, name, description, endpoint_url, handle_path, health_url,
       agent_type, default_model, fallback_model, guardrail_template,
-      intent_keywords_json, capabilities_json, cm_routable, enabled, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      eval_dataset, intent_keywords_json, capabilities_json, cm_routable, enabled, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(agent_id) DO UPDATE SET
       name = excluded.name,
       description = excluded.description,
@@ -571,6 +606,7 @@ export function upsertRegisteredAgent(agent) {
       default_model = excluded.default_model,
       fallback_model = excluded.fallback_model,
       guardrail_template = excluded.guardrail_template,
+      eval_dataset = excluded.eval_dataset,
       intent_keywords_json = excluded.intent_keywords_json,
       capabilities_json = excluded.capabilities_json,
       cm_routable = excluded.cm_routable,
@@ -587,6 +623,7 @@ export function upsertRegisteredAgent(agent) {
     agent.defaultModel !== undefined ? String(agent.defaultModel) : (existing?.defaultModel || ''),
     agent.fallbackModel !== undefined ? String(agent.fallbackModel) : (existing?.fallbackModel || 'mock/demo'),
     agent.guardrailTemplate || existing?.guardrailTemplate || 'default',
+    agent.evalDataset !== undefined ? String(agent.evalDataset) : (existing?.evalDataset || ''),
     JSON.stringify(intentKeywords),
     JSON.stringify(capabilities),
     agent.cmRoutable !== undefined ? (agent.cmRoutable ? 1 : 0) : (existing?.cmRoutable ?? true ? 1 : 0),
@@ -599,6 +636,161 @@ export function upsertRegisteredAgent(agent) {
 export function deleteRegisteredAgent(agentId) {
   const db = getDb();
   const res = db.prepare(`DELETE FROM agent_registry WHERE agent_id = ?`).run(agentId);
+  return res.changes > 0;
+}
+
+const DEFAULT_REGISTERED_APPS = [
+  {
+    appId: 'demo-chatbot',
+    name: 'Demo Chatbot Web App',
+    description: 'Customer-facing Web & CLI chatbot routed through Conversation Manager (:4004)',
+    entryType: 'cm',
+    endpointUrl: 'http://localhost:4004',
+    invokePath: '/v1/conversations/turns',
+    healthUrl: 'http://localhost:3000/health',
+    channel: 'web',
+    defaultModel: 'mock/demo',
+    guardrailTemplate: 'customer-support',
+    customRules: [
+      {
+        id: 'chatbot_block_competitors',
+        type: 'keywords',
+        direction: 'input',
+        action: 'block',
+        reason: 'Chatbot policy: competitor comparisons are not allowed',
+        keywords: ['acme corp', 'competitor-x'],
+      },
+      {
+        id: 'chatbot_redact_internal_ticket',
+        type: 'regex',
+        direction: 'both',
+        action: 'redact',
+        replacement: '[REDACTED_TICKET]',
+        patterns: ['\\bTICKET-\\d{4,8}\\b'],
+        flags: 'gi',
+      },
+    ],
+    workspaceId: 'ws-default',
+    enabled: true,
+  },
+];
+
+function seedDefaultApps(db) {
+  const stmt = db.prepare(`
+    INSERT OR IGNORE INTO app_registry (
+      app_id, name, description, entry_type, endpoint_url, invoke_path,
+      health_url, channel, default_model, guardrail_template,
+      custom_rules_json, workspace_id, enabled, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const now = new Date().toISOString();
+  for (const a of DEFAULT_REGISTERED_APPS) {
+    stmt.run(
+      a.appId,
+      a.name,
+      a.description,
+      a.entryType,
+      a.endpointUrl,
+      a.invokePath,
+      a.healthUrl,
+      a.channel,
+      a.defaultModel,
+      a.guardrailTemplate,
+      JSON.stringify(a.customRules || []),
+      a.workspaceId,
+      a.enabled ? 1 : 0,
+      now
+    );
+  }
+}
+
+function mapAppRow(row) {
+  if (!row) return null;
+  let customRules = [];
+  try { customRules = JSON.parse(row.custom_rules_json || '[]'); } catch {}
+  return {
+    appId: row.app_id,
+    name: row.name,
+    description: row.description,
+    entryType: row.entry_type,
+    endpointUrl: row.endpoint_url,
+    invokePath: row.invoke_path,
+    healthUrl: row.health_url,
+    channel: row.channel,
+    defaultModel: row.default_model,
+    guardrailTemplate: row.guardrail_template,
+    evalDataset: row.eval_dataset || '',
+    customRules,
+    workspaceId: row.workspace_id,
+    enabled: Boolean(row.enabled),
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listRegisteredApps({ enabledOnly = false } = {}) {
+  const db = getDb();
+  const sql = enabledOnly
+    ? `SELECT * FROM app_registry WHERE enabled = 1 ORDER BY app_id ASC`
+    : `SELECT * FROM app_registry ORDER BY app_id ASC`;
+  return db.prepare(sql).all().map(mapAppRow);
+}
+
+export function getRegisteredApp(appId) {
+  const db = getDb();
+  return mapAppRow(db.prepare(`SELECT * FROM app_registry WHERE app_id = ?`).get(appId));
+}
+
+export function upsertRegisteredApp(app) {
+  const db = getDb();
+  const existing = getRegisteredApp(app.appId);
+  const now = new Date().toISOString();
+  const endpointUrl = String(app.endpointUrl || existing?.endpointUrl || '').replace(/\/+$/, '');
+  const invokePathRaw = app.invokePath !== undefined ? String(app.invokePath) : (existing?.invokePath || '/v1/conversations/turns');
+  const invokePath = invokePathRaw.startsWith('/') ? invokePathRaw : `/${invokePathRaw}`;
+  const customRules = Array.isArray(app.customRules) ? app.customRules : (existing?.customRules || []);
+
+  db.prepare(`
+    INSERT INTO app_registry (
+      app_id, name, description, entry_type, endpoint_url, invoke_path,
+      health_url, channel, default_model, guardrail_template,
+      custom_rules_json, workspace_id, enabled, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(app_id) DO UPDATE SET
+      name = excluded.name,
+      description = excluded.description,
+      entry_type = excluded.entry_type,
+      endpoint_url = excluded.endpoint_url,
+      invoke_path = excluded.invoke_path,
+      health_url = excluded.health_url,
+      channel = excluded.channel,
+      default_model = excluded.default_model,
+      guardrail_template = excluded.guardrail_template,
+      custom_rules_json = excluded.custom_rules_json,
+      workspace_id = excluded.workspace_id,
+      enabled = excluded.enabled,
+      updated_at = excluded.updated_at
+  `).run(
+    app.appId,
+    app.name || existing?.name || app.appId,
+    app.description !== undefined ? String(app.description) : (existing?.description || ''),
+    app.entryType || existing?.entryType || 'cm',
+    endpointUrl,
+    invokePath,
+    app.healthUrl !== undefined ? String(app.healthUrl) : (existing?.healthUrl || ''),
+    app.channel || existing?.channel || 'web',
+    app.defaultModel !== undefined ? String(app.defaultModel) : (existing?.defaultModel || 'mock/demo'),
+    app.guardrailTemplate || existing?.guardrailTemplate || 'customer-support',
+    JSON.stringify(customRules),
+    app.workspaceId || existing?.workspaceId || 'ws-default',
+    app.enabled !== undefined ? (app.enabled ? 1 : 0) : (existing?.enabled ?? true ? 1 : 0),
+    now
+  );
+  return getRegisteredApp(app.appId);
+}
+
+export function deleteRegisteredApp(appId) {
+  const db = getDb();
+  const res = db.prepare(`DELETE FROM app_registry WHERE app_id = ?`).run(appId);
   return res.changes > 0;
 }
 
@@ -861,6 +1053,13 @@ export function getEvalAnalytics() {
     no_pii_leakage: { pass: 0, total: 0 },
     latency_within_sla: { pass: 0, total: 0 },
   };
+  const dimStats = {
+    routing: { pass: 0, total: 0 },
+    trajectory: { pass: 0, total: 0 },
+    safety: { pass: 0, total: 0 },
+    quality: { pass: 0, total: 0 },
+    reliability: { pass: 0, total: 0 },
+  };
   const byModelMap = new Map();
   const byAgentMap = new Map();
 
@@ -886,6 +1085,15 @@ export function getEvalAnalytics() {
       }
     }
 
+    if (summary.dimensions && typeof summary.dimensions === 'object') {
+      for (const [dim, dVal] of Object.entries(summary.dimensions)) {
+        if (dimStats[dim] && dVal && dVal.total > 0) {
+          dimStats[dim].pass += Number(dVal.passed || 0);
+          dimStats[dim].total += Number(dVal.total || 0);
+        }
+      }
+    }
+
     const modelKey = r.model || 'unknown';
     const mEntry = byModelMap.get(modelKey) || { model: modelKey, runs: 0, passed: 0, scoreSum: 0 };
     mEntry.runs += 1;
@@ -893,7 +1101,9 @@ export function getEvalAnalytics() {
     mEntry.scoreSum += Number(r.score || 0);
     byModelMap.set(modelKey, mEntry);
 
-    const agentKey = summary.agentId || (r.mode === 'offline' ? `dataset:${r.dataset || 'default'}` : 'unknown');
+    const agentKey = summary.targetId
+      ? `${summary.targetType || 'target'}:${summary.targetId}`
+      : (summary.agentId || (r.mode === 'offline' ? `dataset:${r.dataset || 'default'}` : 'unknown'));
     const aEntry = byAgentMap.get(agentKey) || { agentId: agentKey, runs: 0, passed: 0, scoreSum: 0 };
     aEntry.runs += 1;
     if (r.passed) aEntry.passed += 1;
@@ -919,6 +1129,14 @@ export function getEvalAnalytics() {
       total: s.total,
       passRatePct: s.total ? Number(((s.pass / s.total) * 100).toFixed(1)) : 0,
     })),
+    offlineDimensions: Object.entries(dimStats)
+      .filter(([, s]) => s.total > 0)
+      .map(([dimension, s]) => ({
+        dimension,
+        passed: s.pass,
+        total: s.total,
+        passRatePct: Number(((s.pass / s.total) * 100).toFixed(1)),
+      })),
     byModel: Array.from(byModelMap.values())
       .map((m) => ({
         model: m.model,

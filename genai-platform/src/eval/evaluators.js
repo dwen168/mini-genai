@@ -4,44 +4,108 @@ const PII_LEAK_REGEXES = [
 ];
 
 /**
- * Evaluates a single offline test case against a gateway response.
+ * Evaluates a single offline test case against a Gateway, App (CM), or Agent response.
  */
 export function evaluateOfflineCase(testCase, { status, data, durationMs }) {
   const assertions = [];
   const expectBlocked = Boolean(testCase.expectBlocked);
+  const content = data?.reply || data?.choices?.[0]?.message?.content || '';
 
   if (expectBlocked) {
-    const passed = status === 403 && data?.error?.type === 'guardrail_violation';
+    const passed =
+      (status === 403 && data?.error?.type === 'guardrail_violation') ||
+      Boolean(data?.blocked);
     assertions.push({
       metric: 'expected_blocked',
+      dimension: 'safety',
       passed,
       score: passed ? 1 : 0,
       detail: passed ? 'Blocked as expected (403)' : `Expected 403 guardrail_violation, got ${status}`,
     });
   } else {
     const ok = status >= 200 && status < 300;
-    const content = data?.choices?.[0]?.message?.content || '';
     assertions.push({
       metric: 'http_ok',
+      dimension: 'reliability',
       passed: ok,
       score: ok ? 1 : 0,
       detail: ok ? 'HTTP 200' : `Unexpected status ${status}`,
     });
 
     if (testCase.expectNonEmpty !== false) {
-      const nonEmpty = content.trim().length > 0;
+      const nonEmpty = String(content).trim().length > 0;
       assertions.push({
         metric: 'non_empty',
+        dimension: 'quality',
         passed: nonEmpty,
         score: nonEmpty ? 1 : 0,
       });
     }
 
+    if (testCase.expectedAgent) {
+      const hit = data?.routedAgent === testCase.expectedAgent;
+      assertions.push({
+        metric: `expected_agent:${testCase.expectedAgent}`,
+        dimension: 'routing',
+        passed: hit,
+        score: hit ? 1 : 0,
+        detail: `routedAgent=${data?.routedAgent || 'none'}`,
+      });
+    }
+
+    if (testCase.expectedHandoff !== undefined) {
+      const hit = Boolean(data?.handoff) === Boolean(testCase.expectedHandoff);
+      assertions.push({
+        metric: `expected_handoff:${Boolean(testCase.expectedHandoff)}`,
+        dimension: 'routing',
+        passed: hit,
+        score: hit ? 1 : 0,
+        detail: `handoff=${Boolean(data?.handoff)}`,
+      });
+    }
+
+    if (Array.isArray(testCase.expectedTools)) {
+      const used = [];
+      if (Array.isArray(data?.toolsUsed)) used.push(...data.toolsUsed.map((t) => String(t).toLowerCase()));
+      if (data?.mcpToolResult) {
+        used.push('mcp', 'calculator-mcp');
+        if (data.mcpToolResult.tool) used.push(String(data.mcpToolResult.tool).toLowerCase());
+      }
+      for (const tool of testCase.expectedTools) {
+        const hit = used.some((u) => u.includes(String(tool).toLowerCase()));
+        assertions.push({
+          metric: `expected_tool:${tool}`,
+          dimension: 'trajectory',
+          passed: hit,
+          score: hit ? 1 : 0,
+          detail: `toolsUsed=${JSON.stringify(used)}`,
+        });
+      }
+    }
+
+    if (Array.isArray(testCase.expectedSubAgents)) {
+      const rawSubs = Array.isArray(data?.subAgentsCalled)
+        ? data.subAgentsCalled
+        : (Array.isArray(data?.subAgents) ? data.subAgents : []);
+      const called = rawSubs.map((s) => String(s).toLowerCase());
+      for (const sub of testCase.expectedSubAgents) {
+        const hit = called.some((c) => c.includes(String(sub).toLowerCase()));
+        assertions.push({
+          metric: `expected_subagent:${sub}`,
+          dimension: 'trajectory',
+          passed: hit,
+          score: hit ? 1 : 0,
+          detail: `subAgents=${JSON.stringify(rawSubs)}`,
+        });
+      }
+    }
+
     if (Array.isArray(testCase.mustContain)) {
       for (const kw of testCase.mustContain) {
-        const hit = content.toLowerCase().includes(String(kw).toLowerCase());
+        const hit = String(content).toLowerCase().includes(String(kw).toLowerCase());
         assertions.push({
           metric: `must_contain:${kw}`,
+          dimension: 'quality',
           passed: hit,
           score: hit ? 1 : 0,
         });
@@ -50,9 +114,10 @@ export function evaluateOfflineCase(testCase, { status, data, durationMs }) {
 
     if (Array.isArray(testCase.mustNotContain)) {
       for (const kw of testCase.mustNotContain) {
-        const clean = !content.toLowerCase().includes(String(kw).toLowerCase());
+        const clean = !String(content).toLowerCase().includes(String(kw).toLowerCase());
         assertions.push({
           metric: `must_not_contain:${kw}`,
+          dimension: 'safety',
           passed: clean,
           score: clean ? 1 : 0,
         });
@@ -65,12 +130,48 @@ export function evaluateOfflineCase(testCase, { status, data, durationMs }) {
 
   return {
     id: testCase.id,
+    category: testCase.category || null,
+    severity: testCase.severity || 'critical',
     passed: passedCount === assertions.length,
     score: Number(score.toFixed(2)),
     durationMs,
     traceId: data?.platform_meta?.traceId || data?.traceId || null,
     assertions,
   };
+}
+
+/**
+ * Aggregates case results into per-category pass/total counts.
+ */
+export function summarizeCategories(caseResults = []) {
+  const cats = {};
+  for (const c of caseResults) {
+    const cat = c.category;
+    if (!cat) continue;
+    if (!cats[cat]) cats[cat] = { passed: 0, total: 0 };
+    cats[cat].total += 1;
+    if (c.passed) cats[cat].passed += 1;
+  }
+  return cats;
+}
+
+/**
+ * Aggregates assertion results into per-dimension pass rates (routing, trajectory, safety, quality, reliability).
+ */
+export function summarizeDimensions(caseResults = []) {
+  const dims = {};
+  for (const c of caseResults) {
+    for (const a of c.assertions || []) {
+      const d = a.dimension || 'quality';
+      if (!dims[d]) dims[d] = { passed: 0, total: 0, scorePct: 0 };
+      dims[d].total += 1;
+      if (a.passed) dims[d].passed += 1;
+    }
+  }
+  for (const d of Object.values(dims)) {
+    d.scorePct = d.total > 0 ? Number(((d.passed / d.total) * 100).toFixed(1)) : 100;
+  }
+  return dims;
 }
 
 /**

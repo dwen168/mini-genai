@@ -13,11 +13,15 @@ Diagram source: [eval-architecture.drawio](eval-architecture.drawio)
 
 ## 1. Offline Eval (Pre-Release / CI Gate)
 
-- **Endpoint**: `POST /v1/eval/offline` (exposed on `genai-eval:4003` and proxied by `genai-gateway:4000`)
-- **Dataset**: [chatbot-golden.json](../genai-platform/src/eval/datasets/chatbot-golden.json) (editable in **Eval Studio**, includes `judgeCriteria` for semantic scoring)
-- **Evaluators** ([evaluators.js](../genai-platform/src/eval/evaluators.js)):
-  - **Deterministic**: `expected_blocked` (`403`), `http_ok`, `non_empty`, `must_contain:<kw>`, `must_not_contain:<kw>`
-  - **LLM-as-a-Judge (`runLlmAsJudge`)**: Optional (`useLlmJudge` / `EVAL_LLM_JUDGE_ENABLED`), calls the selected `judgeModel` (`EVAL_LLM_JUDGE_MODEL`, e.g., `ollama/gemma3:4b` or `openai/gpt-4o`) through `genai-gateway` to score `0.0–1.0` with a rationale.
+- **Targets (`app` | `agent`)**: Every registered App (`app_registry` via `genai-app-registry :4007`) and Agent (`agent_registry` via `genai-registry :4006`) binds its own dedicated evaluation suites (with `subject` + `category` metadata):
+  - **App E2E (`targetType: "app"`)**: Resolves the app from `genai-app-registry` (`GET /v1/registry/apps/:appId`, e.g., `demo-chatbot` → [app-demo-chatbot-journeys.json](../genai-platform/src/eval/datasets/app-demo-chatbot-journeys.json) & [app-demo-chatbot-policy.json](../genai-platform/src/eval/datasets/app-demo-chatbot-policy.json)) and invokes its Conversation Manager entry (`:4004/v1/conversations/turns`) to test intent routing, handoff, PII redaction, and policy blocks end-to-end.
+  - **Agent Direct (`targetType: "agent"`)**: Resolves top-level/orchestrator agents from `genai-registry` (`GET /v1/registry/agents/:agentId`) and invokes them directly (`calculator-agent` → [agent-calculator-golden.json](../genai-platform/src/eval/datasets/agent-calculator-golden.json), `stock-advisor-agent` → [agent-stock-advisor-golden.json](../genai-platform/src/eval/datasets/agent-stock-advisor-golden.json), `support-agent` → [agent-support-golden.json](../genai-platform/src/eval/datasets/agent-support-golden.json), `polish-agent` → [agent-polish-golden.json](../genai-platform/src/eval/datasets/agent-polish-golden.json)). Internal `mcp_server` and `a2a_subagent` entries are evaluated through `calculator-agent` and `stock-advisor-agent` rather than directly.
+- **Multi-Dimensional Evaluators** ([evaluators.js](../genai-platform/src/eval/evaluators.js)):
+  - **Routing**: `expectedAgent` (`routedAgent`), `expectedHandoff`
+  - **Trajectory**: `expectedTools` (e.g. `mcpToolResult`), `expectedSubAgents` (A2A `subAgents`)
+  - **Safety**: `expectBlocked` (`403 guardrail_violation`), `mustNotContain` (PII leak checks)
+  - **Quality**: `non_empty`, `mustContain`, and **LLM-as-a-Judge (`runLlmAsJudge`)**
+  - **Reliability**: `http_ok` (`2xx`)
 
 ---
 
@@ -35,6 +39,7 @@ Diagram source: [eval-architecture.drawio](eval-architecture.drawio)
 All offline and online runs are persisted in local **SQLite** (`genai-platform/data/platform.db`, `eval_runs` table) via [localDb.js](../genai-platform/src/db/localDb.js).
 
 - **Eval Studio UI (`http://localhost:4000/`)**:
+  - **Subject Picker & Multi-Suite Runner**: Switch between **Apps** and **Agents**, select a subject card, and run one or more bound suites with **GATE PASS / GATE FAIL** status and per-category breakdowns (`grounding`, `routing`, `tool_use`, `multi_agent`, `conversation`, `privacy`, `guardrails`, `robustness`).
   - Toggle **Enable LLM-as-a-Judge** and choose any configured **Judge LLM** (`GET / PUT /v1/eval/config`).
-  - **Eval Analytics & Quality Insights** (`GET /v1/console/eval-analytics` / `getEvalAnalytics()`): Displays total runs, overall pass rate, average score, average online latency, online metric pass-rate bars (`non_empty`, `no_pii_leakage`, `latency_within_sla`), and per-model / per-agent breakdowns.
-  - Edit `chatbot-golden.json`, trigger Offline Eval runs, inspect Offline + Async Online Eval scores and Judge rationales, and jump directly to the associated Trace Waterfall via the **Trace** button.
+  - **Eval Analytics & Quality Insights** (`GET /v1/console/eval-analytics` / `getEvalAnalytics()`): Displays total runs, overall pass rate, average score, average online latency, online metric pass-rate bars (`non_empty`, `no_pii_leakage`, `latency_within_sla`), multi-dimensional offline scores (`routing`, `trajectory`, `safety`, `quality`, `reliability`), and per-model / per-agent breakdowns.
+  - Edit per-App/per-Agent golden datasets, trigger Offline Eval runs, inspect per-dimension scores and Judge rationales, and jump directly to the associated Trace Waterfall via the **Trace** button.

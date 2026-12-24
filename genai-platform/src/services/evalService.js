@@ -6,7 +6,7 @@ import cors from 'cors';
 import { trace, SpanStatusCode } from '@opentelemetry/api';
 import { config } from '../config.js';
 import { createRequestLogger } from './requestLogger.js';
-import { evaluateOfflineCase, evaluateOnlineEvent, runLlmAsJudge } from '../eval/evaluators.js';
+import { evaluateOfflineCase, evaluateOnlineEvent, runLlmAsJudge, summarizeDimensions, summarizeCategories } from '../eval/evaluators.js';
 import { insertEvalRun, listEvalRuns } from '../db/localDb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,7 @@ const GUARDRAILS_URL = config.services.guardrailsUrl;
 const tracer = trace.getTracer(SERVICE_NAME);
 
 function safeDatasetName(name) {
-  return String(name || 'chatbot-golden').replace(/[^a-zA-Z0-9_-]/g, '');
+  return String(name || 'app-e2e-golden').replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
 function loadDataset(name) {
@@ -37,10 +37,14 @@ function listDatasets() {
     .filter((f) => f.endsWith('.json'))
     .map((f) => {
       const data = JSON.parse(fs.readFileSync(path.join(DATASETS_DIR, f), 'utf8'));
+      const cases = Array.isArray(data.cases) ? data.cases : [];
+      const categories = [...new Set(cases.map((c) => c.category).filter(Boolean))];
       return {
         name: data.name,
         description: data.description || '',
-        caseCount: Array.isArray(data.cases) ? data.cases.length : 0,
+        caseCount: cases.length,
+        subject: data.subject || null,
+        categories,
       };
     });
 }
@@ -136,8 +140,10 @@ app.post('/v1/eval/offline', async (req, res) => {
     const traceId = span.spanContext().traceId;
     try {
       const {
-        dataset = 'chatbot-golden',
+        dataset = 'app-e2e-golden',
         model = 'mock/demo',
+        targetType = 'app', // 'app' | 'agent'
+        targetId = '',
         cases: customCases,
         guardrails: customGuardrails,
         useLlmJudge,
@@ -151,7 +157,21 @@ app.post('/v1/eval/offline', async (req, res) => {
       const cases = loaded.cases || [];
       const guardrails = customGuardrails || loaded.guardrails || {};
 
+      let registeredTarget = null;
+      const effectiveTargetId = targetId || (targetType === 'agent' ? 'support-agent' : 'demo-chatbot');
+      if (targetType === 'agent') {
+        const r = await fetch(`${config.services.registryUrl}/v1/registry/agents/${encodeURIComponent(effectiveTargetId)}`);
+        if (!r.ok) throw new Error(`Agent "${effectiveTargetId}" not found in registry`);
+        registeredTarget = (await r.json()).agent;
+      } else {
+        const r = await fetch(`${config.services.appRegistryUrl}/v1/registry/apps/${encodeURIComponent(effectiveTargetId)}`);
+        if (!r.ok) throw new Error(`App "${effectiveTargetId}" not found in app registry`);
+        registeredTarget = (await r.json()).app;
+      }
+
       span.setAttribute('eval.mode', 'offline');
+      span.setAttribute('eval.target_type', targetType);
+      span.setAttribute('eval.target_id', effectiveTargetId);
       span.setAttribute('eval.dataset', loaded.name);
       span.setAttribute('eval.model', model);
       span.setAttribute('eval.total_cases', cases.length);
@@ -161,49 +181,95 @@ app.post('/v1/eval/offline', async (req, res) => {
         const start = Date.now();
         const sessionId = `eval-${loaded.name}-${Date.now()}`;
 
-        // Caller-invoked input guardrails before calling Portkey-style gateway
-        const grRes = await fetch(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messages: [{ role: 'user', content: testCase.prompt }],
-            direction: 'input',
-            guardrails,
-            agent_id: 'offline-eval-runner',
-            session_id: sessionId,
-          }),
-        });
-        const grData = await grRes.json();
-
         let status;
         let data;
-        if (!grRes.ok || !grData.allowed) {
-          status = grRes.ok ? 403 : grRes.status;
-          data = {
-            error: {
-              type: 'guardrail_violation',
-              message: `Request blocked by guardrails: ${(grData.reasons || []).join('; ')}`,
-            },
-            traceId: grData.traceId,
-          };
-        } else {
-          const response = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
+
+        if (targetType === 'app' && registeredTarget) {
+          const appUrl = `${registeredTarget.endpointUrl}${registeredTarget.invokePath || '/v1/conversations/turns'}`;
+          const payload =
+            registeredTarget.entryType === 'cm'
+              ? {
+                  sessionId,
+                  channel: registeredTarget.channel || 'web',
+                  message: testCase.prompt,
+                  model: model || registeredTarget.defaultModel || 'mock/demo',
+                  guardrails: {
+                    template: registeredTarget.guardrailTemplate || 'customer-support',
+                    customRules: registeredTarget.customRules || [],
+                  },
+                }
+              : {
+                  sessionId,
+                  message: testCase.prompt,
+                  messages: [{ role: 'user', content: testCase.prompt }],
+                  model: model || registeredTarget.defaultModel || 'mock/demo',
+                };
+          const response = await fetch(appUrl, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-business-unit': 'platform-eval',
-              'x-client-id': 'offline-eval-runner',
-              'x-workspace-id': 'ws-eval',
-            },
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          status = response.status;
+          data = await response.json();
+        } else if (targetType === 'agent' && registeredTarget) {
+          const agentUrl = `${registeredTarget.endpointUrl}${registeredTarget.handlePath || '/handle'}`;
+          const response = await fetch(agentUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              model,
-              messages: grData.sanitizedMessages,
-              agent_id: 'offline-eval-runner',
-              session_id: sessionId,
+              sessionId,
+              channel: 'eval',
+              model: model || registeredTarget.defaultModel || 'mock/demo',
+              messages: [{ role: 'user', content: testCase.prompt }],
+              guardrails: { template: registeredTarget.guardrailTemplate || 'default' },
             }),
           });
           status = response.status;
           data = await response.json();
+        } else {
+          // Gateway (Model + Guardrails) path
+          const grRes = await fetch(`${GUARDRAILS_URL}/v1/guardrails/evaluate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              messages: [{ role: 'user', content: testCase.prompt }],
+              direction: 'input',
+              guardrails,
+              agent_id: 'offline-eval-runner',
+              session_id: sessionId,
+            }),
+          });
+          const grData = await grRes.json();
+
+          if (!grRes.ok || !grData.allowed) {
+            status = grRes.ok ? 403 : grRes.status;
+            data = {
+              error: {
+                type: 'guardrail_violation',
+                message: `Request blocked by guardrails: ${(grData.reasons || []).join('; ')}`,
+              },
+              traceId: grData.traceId,
+            };
+          } else {
+            const response = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-business-unit': 'platform-eval',
+                'x-client-id': 'offline-eval-runner',
+                'x-workspace-id': 'ws-eval',
+                ...(grData.guardrailToken ? { 'x-guardrail-token': grData.guardrailToken } : {}),
+              },
+              body: JSON.stringify({
+                model,
+                messages: grData.sanitizedMessages,
+                agent_id: 'offline-eval-runner',
+                session_id: sessionId,
+              }),
+            });
+            status = response.status;
+            data = await response.json();
+          }
         }
 
         const durationMs = Date.now() - start;
@@ -211,7 +277,7 @@ app.post('/v1/eval/offline', async (req, res) => {
 
         if (effectiveJudgeEnabled && !testCase.expectBlocked && status >= 200 && status < 300) {
           try {
-            const responseText = data?.choices?.[0]?.message?.content || '';
+            const responseText = data?.reply || data?.choices?.[0]?.message?.content || '';
             const judgeRes = await runLlmAsJudge({
               gatewayUrl: GATEWAY_URL,
               model: effectiveJudgeModel,
@@ -219,7 +285,7 @@ app.post('/v1/eval/offline', async (req, res) => {
               response: responseText,
               criteria: testCase.judgeCriteria,
             });
-            caseResult.assertions.push(judgeRes);
+            caseResult.assertions.push({ ...judgeRes, dimension: 'quality' });
             const passedCount = caseResult.assertions.filter((a) => a.passed).length;
             caseResult.passed = passedCount === caseResult.assertions.length;
             caseResult.score = Number((passedCount / caseResult.assertions.length).toFixed(2));
@@ -237,16 +303,23 @@ app.post('/v1/eval/offline', async (req, res) => {
       span.setAttribute('eval.passed_cases', passedCases);
       span.setAttribute('eval.pass_rate', passRate);
 
+      const dimensions = summarizeDimensions(results);
+      const categories = summarizeCategories(results);
       const summary = {
         runId: `offline-${Date.now()}`,
         mode: 'offline',
+        targetType,
+        targetId: effectiveTargetId,
         dataset: loaded.name,
         model,
         llmJudgeEnabled: effectiveJudgeEnabled,
         judgeModel: effectiveJudgeEnabled ? effectiveJudgeModel : null,
         totalCases: cases.length,
         passedCases,
+        passed: passedCases === cases.length,
         passRate,
+        dimensions,
+        categories,
         traceId,
         createdAt: new Date().toISOString(),
         results,

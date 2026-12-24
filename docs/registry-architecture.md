@@ -2,7 +2,9 @@
 
 ## Overview
 
-`genai-registry` (Port `4006`, `OTEL_SERVICE_NAME=genai-registry`) is the **Control Plane Directory & Dynamic Service Discovery Registry** of `mini-genai`.
+`genai-registry` (Port `4006`, `OTEL_SERVICE_NAME=genai-registry`) is the **Control Plane Directory & Dynamic Service Discovery Registry** for Agents and MCP servers of `mini-genai`. (Business Applications are registered separately in **`genai-app-registry`**, Port `4007`, [appRegistryService.js](../genai-platform/src/services/appRegistryService.js).)
+
+All `a2a_subagent` entries (`stock-technical-agent`, `stock-fundamental-agent`, `stock-scoring-agent`) are marked `cmRoutable: false` so Conversation Manager routes all stock queries through `stock-advisor-agent` (`a2a_orchestrator`), preventing sub-agent routing hijacks.
 
 All Layer-3 **Agents** (conversational, A2A orchestrators, A2A sub-agents) and **MCP Tool Servers** (`calculator-mcp`) are persisted in SQLite (`genai-platform/data/platform.db`, table `agent_registry`). At runtime, `genai-cm`, A2A orchestrators, and MCP-calling agents query `genai-registry` dynamically instead of hardcoding endpoints, models, or routing rules.
 

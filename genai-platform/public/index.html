@@ -492,7 +492,11 @@
         </div>
 
         <div class="nav-group">
-          <div class="nav-group-label">Agents</div>
+          <div class="nav-group-label">Registry</div>
+          <button class="nav-btn" data-tab="app-registry">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/><circle cx="7" cy="6" r="1"/></svg>
+            App Registry
+          </button>
           <button class="nav-btn" data-tab="registry">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="3"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/></svg>
             Agent Registry
@@ -785,62 +789,106 @@
 
       <!-- Tab 6: Eval Studio -->
       <section id="tab-eval" class="tab">
+        <!-- 1. Subject Picker -->
+        <div class="card">
+          <div class="card-header" style="margin-bottom:8px;">
+            <div>
+              <h3>1 · What do you want to evaluate?</h3>
+              <div class="subtitle">Apps are evaluated end-to-end through their own API (release gate) · Agents in isolation (component contract)</div>
+            </div>
+            <div class="row" style="margin-bottom:0;gap:6px;">
+              <button id="evalTabAppsBtn" class="btn sm" onclick="switchEvalSubjectTab('app')">Apps</button>
+              <button id="evalTabAgentsBtn" class="btn secondary sm" onclick="switchEvalSubjectTab('agent')">Agents</button>
+            </div>
+          </div>
+          <div id="evalSubjectsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;"></div>
+        </div>
+
+        <!-- 2. Run Eval Suites -->
         <div class="card">
           <div class="card-header">
-            <h3>LLM-as-a-Judge Settings (Offline &amp; Online Eval)</h3>
-            <span id="evalJudgeStatus" class="subtitle"></span>
+            <div>
+              <h3 id="evalRunTitle">2 · Run eval suites</h3>
+              <div id="evalRunSub" class="subtitle">Select an app or agent above to run its evaluation suites.</div>
+            </div>
           </div>
-          <div class="row" style="margin-bottom:0;">
-            <label class="switch-label">
-              <input id="evalJudgeEnabledCheck" type="checkbox" />
-              Enable LLM-as-a-Judge
+          <table>
+            <thead>
+              <tr>
+                <th style="width:32px;"></th>
+                <th>Suite</th>
+                <th style="width:60px;">Cases</th>
+                <th>Categories</th>
+                <th style="width:220px;">Last Result</th>
+              </tr>
+            </thead>
+            <tbody id="evalSuitesBody"></tbody>
+          </table>
+          <div class="row" style="margin-top:12px;margin-bottom:8px;flex-wrap:wrap;gap:10px;">
+            <span class="subtitle">Model under test</span>
+            <select id="evalModelSelect" style="min-width:170px;"></select>
+            <label class="switch-label" style="margin-left:8px;">
+              <input id="evalJudgeEnabledCheck" type="checkbox" onchange="saveEvalJudgeConfig()" />
+              LLM-as-a-Judge
             </label>
-            <label for="evalJudgeModelSelect" class="subtitle" style="margin-left:8px;">Judge LLM:</label>
-            <select id="evalJudgeModelSelect" style="min-width:220px;"></select>
-            <button class="btn secondary" onclick="saveEvalJudgeConfig()">Save Judge Config</button>
+            <select id="evalJudgeModelSelect" style="min-width:170px;" onchange="saveEvalJudgeConfig()"></select>
+            <span id="evalJudgeStatus" class="subtitle"></span>
+            <button id="btnRunSuites" class="btn" style="margin-left:auto;" onclick="runSelectedSuites()">Run selected suites</button>
+          </div>
+          <div id="evalRunProgressWrap" style="display:none;margin-top:10px;">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+              <span id="evalRunProgressText" class="subtitle">Running...</span>
+              <span id="evalRunProgressCount" class="mono subtitle"></span>
+            </div>
+            <div style="height:4px;background:var(--surface-subtle);border-radius:3px;overflow:hidden;margin-bottom:8px;">
+              <div id="evalRunProgressBar" style="height:100%;width:0%;background:#16a34a;transition:width .25s;"></div>
+            </div>
+            <div id="evalRunGateBanner" class="row" style="margin-bottom:0;gap:8px;flex-wrap:wrap;"></div>
           </div>
         </div>
 
-        <!-- Eval Analytics & Insights Dashboard -->
+        <!-- 3. Run History + Suite Editor -->
+        <div class="split">
+          <div class="card">
+            <div class="card-header">
+              <h3 id="evalHistoryTitle">Run history</h3>
+              <button class="btn secondary sm" onclick="loadEvalRuns()">Refresh</button>
+            </div>
+            <div id="evalRunsList" style="max-height:460px;overflow-y:auto;"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3>Suite editor</h3>
+              <span id="dsStatus" class="subtitle"></span>
+            </div>
+            <div class="row">
+              <select id="dsSelect" onchange="loadDatasetDetail()" style="flex:1;"></select>
+              <button class="btn secondary" onclick="saveDatasetDetail()">Save</button>
+            </div>
+            <div id="dsMetaLine" class="mono subtitle" style="margin-bottom:8px;"></div>
+            <textarea id="dsEditor" style="min-height:360px;"></textarea>
+          </div>
+        </div>
+
+        <!-- 4. Eval Analytics & Insights Dashboard -->
         <div class="card">
           <div class="card-header">
             <div>
               <h3>Eval Analytics &amp; Quality Insights</h3>
-              <div class="subtitle">Pass rates, online SLA metrics, and per-model / per-agent evaluation breakdown</div>
+              <div class="subtitle">Aggregate pass rates, online SLA metrics, multi-dimensional offline scores, and per-model / per-target breakdown</div>
             </div>
             <button class="btn secondary sm" onclick="loadEvalAnalytics()">Refresh</button>
           </div>
           <div id="evalKpiGrid" class="kpi-grid" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;"></div>
           <div class="split" style="margin-bottom:0;">
             <div style="border:1px solid var(--border);border-radius:10px;padding:12px;">
-              <div class="card-header" style="margin-bottom:8px;"><strong>Online Quality Metric Pass Rates</strong></div>
+              <div class="card-header" style="margin-bottom:8px;"><strong>Online Metrics &amp; Offline Dimensions</strong></div>
               <div id="evalMetricBars" class="subtitle">Loading...</div>
             </div>
             <div style="border:1px solid var(--border);border-radius:10px;padding:12px;">
-              <div class="card-header" style="margin-bottom:8px;"><strong>Breakdown by Model &amp; Agent</strong></div>
+              <div class="card-header" style="margin-bottom:8px;"><strong>Breakdown by Model &amp; Target</strong></div>
               <div id="evalModelAgentBreakdown" class="subtitle">Loading...</div>
             </div>
-          </div>
-        </div>
-
-        <div class="split">
-          <div class="card">
-            <div class="card-header"><h3>Golden Dataset Editor</h3></div>
-            <div class="row">
-              <select id="dsSelect" onchange="loadDatasetDetail()"></select>
-              <button class="btn secondary" onclick="saveDatasetDetail()">Save Dataset</button>
-              <select id="evalModelSelect"></select>
-              <button class="btn" onclick="runOfflineEval()">Run Offline Eval</button>
-            </div>
-            <div id="dsStatus" class="subtitle" style="margin-bottom:8px;"></div>
-            <textarea id="dsEditor"></textarea>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <h3>Recent Eval Runs</h3>
-              <button class="btn secondary sm" onclick="loadEvalRuns()">Refresh</button>
-            </div>
-            <div id="evalRunsList" style="max-height:420px;overflow-y:auto;"></div>
           </div>
         </div>
       </section>
@@ -975,7 +1023,57 @@
         </div>
       </section>
 
-      <!-- Tab 9: Agent Registry -->
+      <!-- Tab 9a: App Registry (Dedicated Service :4007) -->
+      <section id="tab-app-registry" class="tab">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Registered Apps Directory</h3>
+              <div class="subtitle">Business applications registered for end-to-end release-gate evaluation (<span class="mono">genai-app-registry :4007</span>).</div>
+            </div>
+            <button class="btn secondary sm" onclick="loadAppRegistry()">Refresh &amp; Probe Health</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>App</th>
+                <th>Entry</th>
+                <th>Invoke URL</th>
+                <th>Channel</th>
+                <th>Default LLM</th>
+                <th>Guardrail</th>
+                <th>Health</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="appRegistryBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Register / Update App</h3>
+            <span id="appRegStatus" class="subtitle"></span>
+          </div>
+          <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <input id="appRegId" type="text" placeholder="appId (e.g. demo-chatbot)" style="width:160px;" />
+            <input id="appRegName" type="text" placeholder="Display Name" style="width:170px;" />
+            <select id="appRegEntryType" style="width:110px;">
+              <option value="cm">cm</option>
+              <option value="http">http</option>
+            </select>
+            <input id="appRegEndpoint" type="text" placeholder="http://localhost:4004" style="width:190px;" />
+            <input id="appRegPath" type="text" placeholder="/v1/conversations/turns" style="width:190px;" />
+            <input id="appRegHealthUrl" type="text" placeholder="http://localhost:3000/health" style="width:200px;" />
+            <input id="appRegChannel" type="text" placeholder="web" style="width:90px;" />
+            <input id="appRegModel" type="text" placeholder="mock/demo" style="width:140px;" />
+            <input id="appRegTemplate" type="text" placeholder="customer-support" style="width:150px;" />
+            <button class="btn sm" onclick="saveRegisteredApp()">Save App</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 9b: Agent Registry (Dedicated Service :4006) -->
       <section id="tab-registry" class="tab">
         <div class="card">
           <div class="card-header">
@@ -1071,7 +1169,8 @@
       eval: { crumb: 'Governance / Eval Studio', title: 'Eval Studio', sub: 'Manage golden datasets, configure LLM-as-a-Judge, and inspect offline & online eval runs.' },
       proxy: { crumb: 'Gateway / Models & Routing', title: 'Models & Routing', sub: 'Configure provider API keys, fallback routing, rate limits, and test discovered models.' },
       finops: { crumb: 'Gateway / FinOps & Quotas', title: 'FinOps & Quotas', sub: 'Daily request quotas, token usage and estimated cost per workspace.' },
-      registry: { crumb: 'Agents / Agent Registry', title: 'Agent Registry', sub: 'Registered agents, the A2A directory and per-agent LLM and guardrail bindings.' },
+      'app-registry': { crumb: 'Registry / App Registry', title: 'App Registry', sub: 'Business applications and channel entrypoints registered in genai-app-registry (:4007).' },
+      registry: { crumb: 'Registry / Agent Registry', title: 'Agent Registry', sub: 'Registered agents, the A2A directory and per-agent LLM and guardrail bindings in genai-registry (:4006).' },
     };
 
     let activeTab = 'overview';
@@ -1112,6 +1211,7 @@
       if (activeTab === 'eval') return Promise.all([loadDatasets(), loadEvalRuns()]);
       if (activeTab === 'proxy') return loadProxyConfig();
       if (activeTab === 'finops') return loadFinOpsQuotas();
+      if (activeTab === 'app-registry') return loadAppRegistry();
       if (activeTab === 'registry') return loadAgentRegistry();
     }
 
@@ -2215,14 +2315,173 @@
     }
 
     /* Eval Studio */
+    let evalAppsCache = [];
+    let evalAgentsCache = [];
+    let evalDatasetsCache = [];
+    let evalRunsCache = [];
+    let evalSubjectType = 'app';
+    let evalSubjectId = 'demo-chatbot';
+
+    function switchEvalSubjectTab(type) {
+      evalSubjectType = type;
+      document.getElementById('evalTabAppsBtn').className = type === 'app' ? 'btn sm' : 'btn secondary sm';
+      document.getElementById('evalTabAgentsBtn').className = type === 'agent' ? 'btn sm' : 'btn secondary sm';
+      const list = type === 'app' ? evalAppsCache : evalAgentsCache;
+      if (list.length > 0) {
+        const firstId = type === 'app' ? list[0].appId : list[0].agentId;
+        if (!list.some((x) => (type === 'app' ? x.appId : x.agentId) === evalSubjectId)) {
+          evalSubjectId = firstId;
+        }
+      }
+      renderEvalStudio();
+    }
+
+    function selectEvalSubject(type, id) {
+      evalSubjectType = type;
+      evalSubjectId = id;
+      renderEvalStudio();
+    }
+
+    function jumpToEvalTarget(targetType, targetId) {
+      document.querySelector('.nav-btn[data-tab="eval"]').click();
+      setTimeout(() => {
+        evalSubjectType = targetType;
+        evalSubjectId = targetId;
+        renderEvalStudio();
+      }, 250);
+    }
+
+    function getSuitesForSubject(type, id) {
+      const matched = evalDatasetsCache.filter((d) => d.subject?.type === type && d.subject?.id === id);
+      if (matched.length > 0) return matched;
+      if (type === 'app') {
+        const appObj = evalAppsCache.find((a) => a.appId === id);
+        const bound = evalDatasetsCache.find((d) => d.name === appObj?.evalDataset);
+        return bound ? [bound] : evalDatasetsCache.filter((d) => d.name === 'app-e2e-golden');
+      }
+      const agObj = evalAgentsCache.find((a) => a.agentId === id);
+      const bound = evalDatasetsCache.find((d) => d.name === agObj?.evalDataset);
+      return bound ? [bound] : evalDatasetsCache.filter((d) => d.name === 'agent-capability-golden');
+    }
+
+    function renderEvalStudio() {
+      const subjects = evalSubjectType === 'app' ? evalAppsCache : evalAgentsCache;
+      document.getElementById('evalSubjectsGrid').innerHTML = subjects.map((item) => {
+        const id = evalSubjectType === 'app' ? item.appId : item.agentId;
+        const selected = id === evalSubjectId;
+        const suites = getSuitesForSubject(evalSubjectType, id);
+        const totalCases = suites.reduce((acc, s) => acc + (s.caseCount || 0), 0);
+        const latestBySuite = suites.map((s) => evalRunsCache.find((r) => r.dataset === s.name && (!r.targetId || r.targetId === id)));
+        const passedSuites = latestBySuite.filter((r) => r && (r.passed !== undefined ? r.passed : (r.totalCases > 0 && r.passedCases === r.totalCases))).length;
+        const runSuites = latestBySuite.filter(Boolean).length;
+        const passBadge = runSuites > 0
+          ? `<span class="badge ${passedSuites === suites.length ? 'ok' : 'warn'}" style="font-size:10.5px;">${passedSuites}/${suites.length} suites pass</span>`
+          : `<span class="badge" style="font-size:10.5px;">Not run yet</span>`;
+        const subLine = evalSubjectType === 'app'
+          ? `owner: ${item.workspaceId || 'ws-default'} · ${item.channel || 'web'}`
+          : `${item.agentType || 'agent'} · ${item.defaultModel || 'inherit'}`;
+        return `
+          <div onclick="selectEvalSubject('${evalSubjectType}', '${id}')" style="cursor:pointer;border:${selected ? '2px solid #2563eb' : '1px solid var(--border)'};border-radius:10px;padding:12px;background:${selected ? 'var(--surface-subtle)' : 'var(--surface)'};">
+            <div style="font-weight:700;font-size:13.5px;">${item.name || id}</div>
+            <div class="mono subtitle" style="font-size:11px;margin-bottom:4px;">${id}</div>
+            <div class="subtitle" style="font-size:11.5px;margin-bottom:8px;">${subLine}</div>
+            <div class="row" style="margin-bottom:0;gap:8px;">${passBadge}<span class="subtitle" style="font-size:11px;">${suites.length} suite(s) · ${totalCases} cases</span></div>
+          </div>
+        `;
+      }).join('') || '<div class="subtitle">No registered targets found.</div>';
+
+      const currentObj = evalSubjectType === 'app'
+        ? evalAppsCache.find((a) => a.appId === evalSubjectId)
+        : evalAgentsCache.find((a) => a.agentId === evalSubjectId);
+      const displayName = currentObj?.name || evalSubjectId;
+      document.getElementById('evalRunTitle').textContent = `2 · Run eval suites — ${evalSubjectType === 'app' ? 'App' : 'Agent'}: ${displayName}`;
+      document.getElementById('evalRunSub').textContent = currentObj
+        ? (evalSubjectType === 'app'
+            ? `Calls the app's own API ${currentObj.endpointUrl}${currentObj.invokePath} · workspace ${currentObj.workspaceId || 'ws-default'}`
+            : `Calls the agent's endpoint ${currentObj.invokeUrl || (currentObj.endpointUrl + currentObj.handlePath)}`)
+        : 'Select a target above.';
+      document.getElementById('evalHistoryTitle').textContent = `Run history — ${displayName}`;
+
+      const suites = getSuitesForSubject(evalSubjectType, evalSubjectId);
+      document.getElementById('evalSuitesBody').innerHTML = suites.map((s) => {
+        const last = evalRunsCache.find((r) => r.dataset === s.name && (!r.targetId || r.targetId === evalSubjectId));
+        const lastPassed = last ? (last.passed !== undefined ? Boolean(last.passed) : (last.totalCases > 0 && last.passedCases === last.totalCases)) : false;
+        const catBadges = (s.categories || []).map((c) => `<span class="badge" style="font-size:10.5px;">${c}</span>`).join(' ');
+        const lastHtml = last
+          ? `<span class="badge ${lastPassed ? 'ok' : 'warn'}" style="font-size:10.5px;">${lastPassed ? 'GATE PASS' : 'GATE FAIL'} ${last.passedCases ?? '-'}/${last.totalCases ?? '-'}</span> <span class="subtitle">${last.model} · ${timeAgo(last.createdAt)}</span>`
+          : '<span class="subtitle">Not run yet</span>';
+        return `
+          <tr>
+            <td><input type="checkbox" class="eval-suite-check" value="${s.name}" checked /></td>
+            <td><strong>${s.name}</strong><div class="subtitle" style="font-size:11.5px;">${s.description || ''}</div></td>
+            <td class="mono">${s.caseCount}</td>
+            <td>${catBadges || '<span class="subtitle">-</span>'}</td>
+            <td>${lastHtml}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="5" class="subtitle">No suites bound to this target.</td></tr>';
+
+      // Populate Suite Editor dropdown with subject suites first, then all datasets
+      const dsSel = document.getElementById('dsSelect');
+      const prevDs = dsSel.value;
+      const allSorted = [...suites, ...evalDatasetsCache.filter((d) => !suites.some((s) => s.name === d.name))];
+      dsSel.innerHTML = allSorted.map((d) => `<option value="${d.name}">${d.name}</option>`).join('');
+      if (suites.some((s) => s.name === prevDs)) dsSel.value = prevDs;
+      else if (suites[0]) dsSel.value = suites[0].name;
+      loadDatasetDetail();
+
+      renderFilteredRunHistory();
+    }
+
+    function renderFilteredRunHistory() {
+      const subjectSuites = new Set(getSuitesForSubject(evalSubjectType, evalSubjectId).map((s) => s.name));
+      const filtered = evalRunsCache.filter((r) =>
+        r.targetId === evalSubjectId || subjectSuites.has(r.dataset)
+      );
+      const list = filtered.length > 0 ? filtered : evalRunsCache;
+      document.getElementById('evalRunsList').innerHTML = list.map((r) => {
+        const isGatePass = r.passed !== undefined ? Boolean(r.passed) : (r.totalCases > 0 && r.passedCases === r.totalCases);
+        const countStr = r.totalCases !== undefined ? `${r.passedCases}/${r.totalCases}` : `${r.passRate ?? r.overallScore ?? r.score ?? '-'}`;
+        const badgeTxt = `${isGatePass ? 'GATE PASS' : 'GATE FAIL'} ${countStr}`;
+        const traceBtn = r.targetTraceId ? `<button class="btn secondary sm" onclick="inspectTurnTrace('${r.targetTraceId}')">Trace</button>` : '';
+        const catHtml = r.categories
+          ? Object.entries(r.categories).map(([c, v]) => `<span class="badge ${v.passed === v.total ? 'ok' : 'warn'}" style="font-size:10px;">${c} ${v.passed}/${v.total}</span>`).join(' ')
+          : (r.dimensions ? Object.entries(r.dimensions).map(([d, v]) => `<span class="badge ${v.scorePct >= 80 ? 'ok' : 'warn'}" style="font-size:10px;">${d} ${v.passed}/${v.total}</span>`).join(' ') : '');
+        const failedCases = (r.results || []).filter((c) => !c.passed).map((c) => {
+          const failAssert = (c.assertions || []).find((a) => !a.passed);
+          return `<div class="subtitle" style="font-size:11px;color:var(--err-text);margin-top:4px;">✗ ${c.id} [${c.severity || 'critical'}] ${failAssert ? `${failAssert.metric}: ${failAssert.detail || 'failed'}` : ''}</div>`;
+        }).join('');
+        return `
+          <div class="card" style="margin-bottom:10px;padding:12px;background:var(--surface-subtle);">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+              <strong>${r.dataset || r.agentId || r.mode}</strong>
+              <div class="row" style="margin-bottom:0;gap:6px;">
+                <span class="badge ${isGatePass ? 'ok' : 'err'}">${badgeTxt}</span>
+                ${traceBtn}
+              </div>
+            </div>
+            <div class="mono subtitle" style="font-size:11px;margin-bottom:6px;">${r.model} · target=${r.targetType || r.mode}${r.targetId ? ':' + r.targetId : ''} · ${timeAgo(r.createdAt)} · ${r.runId}</div>
+            ${catHtml ? `<div class="row" style="margin-bottom:0;gap:5px;flex-wrap:wrap;">${catHtml}</div>` : ''}
+            ${failedCases}
+          </div>
+        `;
+      }).join('') || '<div class="subtitle">No eval runs yet.</div>';
+    }
+
     async function loadDatasets() {
-      const [dsRes, modelsRes, evalCfg] = await Promise.all([
+      const [dsRes, modelsRes, evalCfg, appsRes, agentsRes, runsRes] = await Promise.all([
         fetch('/v1/eval/datasets').then((r) => r.json()),
         fetch('/v1/models').then((r) => r.json()),
         fetch('/v1/eval/config').then((r) => r.json()),
+        fetch('/v1/registry/apps').then((r) => r.json()).catch(() => ({ apps: [] })),
+        fetch('/v1/registry/agents').then((r) => r.json()).catch(() => ({ agents: [] })),
+        fetch('/v1/eval/runs').then((r) => r.json()).catch(() => ({ data: [] })),
       ]);
-      const sel = document.getElementById('dsSelect');
-      sel.innerHTML = (dsRes.data || []).map((d) => `<option value="${d.name}">${d.name}</option>`).join('');
+      evalDatasetsCache = dsRes.data || [];
+      evalAppsCache = appsRes.apps || [];
+      evalAgentsCache = (agentsRes.agents || []).filter((a) => a.agentType !== 'mcp_server' && a.agentType !== 'a2a_subagent');
+      evalRunsCache = runsRes.data || [];
+
       const readyModels = (modelsRes.data || []).filter((m) => m.configured);
       const modelOpts = readyModels.map((m) => `<option value="${m.id}">${m.id}</option>`).join('');
       document.getElementById('evalModelSelect').innerHTML = modelOpts;
@@ -2230,7 +2489,9 @@
       judgeSel.innerHTML = modelOpts;
       if (evalCfg.llmJudgeModel) judgeSel.value = evalCfg.llmJudgeModel;
       document.getElementById('evalJudgeEnabledCheck').checked = Boolean(evalCfg.llmJudgeEnabled);
-      await loadDatasetDetail();
+
+      renderEvalStudio();
+      loadEvalAnalytics();
     }
     async function saveEvalJudgeConfig() {
       const llmJudgeEnabled = document.getElementById('evalJudgeEnabledCheck').checked;
@@ -2244,6 +2505,8 @@
       const name = document.getElementById('dsSelect').value;
       if (!name) return;
       const data = await fetch(`/v1/eval/datasets/${name}`).then((r) => r.json());
+      const meta = evalDatasetsCache.find((d) => d.name === name);
+      document.getElementById('dsMetaLine').textContent = `target: ${data.subject?.type || evalSubjectType} · ${(data.cases || []).length} cases · categories: ${(meta?.categories || []).join(', ') || '-'}`;
       document.getElementById('dsEditor').value = JSON.stringify(data, null, 2);
     }
     async function saveDatasetDetail() {
@@ -2254,19 +2517,55 @@
         const res = await fetch(`/v1/eval/datasets/${name}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parsed),
         });
-        status.textContent = res.ok ? 'Dataset saved!' : 'Save failed';
+        status.textContent = res.ok ? 'Saved!' : 'Save failed';
       } catch (err) { status.textContent = 'Invalid JSON: ' + err.message; }
     }
-    async function runOfflineEval() {
-      const dataset = document.getElementById('dsSelect').value;
+    async function runSelectedSuites() {
+      const selected = [...document.querySelectorAll('.eval-suite-check:checked')].map((el) => el.value);
+      if (selected.length === 0) return;
       const model = document.getElementById('evalModelSelect').value || 'mock/demo';
       const useLlmJudge = document.getElementById('evalJudgeEnabledCheck').checked;
       const judgeModel = document.getElementById('evalJudgeModelSelect').value;
-      document.getElementById('dsStatus').textContent = useLlmJudge ? `Running offline eval with Judge (${judgeModel})...` : 'Running offline eval...';
-      const res = await fetch('/v1/eval/offline', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataset, model, useLlmJudge, judgeModel }),
-      }).then((r) => r.json());
-      document.getElementById('dsStatus').textContent = `Completed: ${res.passedCases}/${res.totalCases} passed (passRate: ${res.passRate})`;
+
+      const wrap = document.getElementById('evalRunProgressWrap');
+      const bar = document.getElementById('evalRunProgressBar');
+      const txt = document.getElementById('evalRunProgressText');
+      const cnt = document.getElementById('evalRunProgressCount');
+      const banner = document.getElementById('evalRunGateBanner');
+      wrap.style.display = 'block';
+      banner.innerHTML = '';
+
+      let totalCasesAll = 0;
+      let passedCasesAll = 0;
+      const suiteChips = [];
+
+      for (let i = 0; i < selected.length; i += 1) {
+        const dataset = selected[i];
+        txt.textContent = `Running suite ${i + 1}/${selected.length}: ${dataset}...`;
+        cnt.textContent = '';
+        bar.style.width = `${Math.round((i / selected.length) * 100)}%`;
+
+        const res = await fetch('/v1/eval/offline', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetType: evalSubjectType, targetId: evalSubjectId, dataset, model, useLlmJudge, judgeModel }),
+        }).then((r) => r.json());
+
+        if (!res.error) {
+          totalCasesAll += res.totalCases || 0;
+          passedCasesAll += res.passedCases || 0;
+          const ok = res.passedCases === res.totalCases;
+          suiteChips.push(`<span class="badge ${ok ? 'ok' : 'warn'}">${dataset} ${res.passedCases}/${res.totalCases}</span>`);
+        }
+      }
+
+      bar.style.width = '100%';
+      const allOk = passedCasesAll === totalCasesAll;
+      bar.style.background = allOk ? '#16a34a' : '#dc2626';
+      txt.textContent = `Finished ${selected.length} suite(s)`;
+      cnt.textContent = `${totalCasesAll}/${totalCasesAll} cases · ✓ ${passedCasesAll} ✗ ${totalCasesAll - passedCasesAll}`;
+      banner.innerHTML = `<span class="badge ${allOk ? 'ok' : 'err'}">${allOk ? 'GATE PASS' : 'GATE PARTIAL'}</span> <span class="subtitle">${passedCasesAll}/${totalCasesAll} cases passed across ${selected.length} suite(s)</span> ${suiteChips.join(' ')}`;
+
       await loadEvalRuns();
     }
     async function loadEvalAnalytics() {
@@ -2280,17 +2579,29 @@
         <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Avg Online Latency</div><div class="kpi-value" style="font-size:18px;">${t.avgOnlineLatencyMs ?? 0} ms</div></div>
       `;
 
-      document.getElementById('evalMetricBars').innerHTML = (data.onlineMetrics || []).map((m) => `
-        <div style="margin-bottom:10px;">
-          <div class="row" style="justify-content:space-between;margin-bottom:4px;">
-            <span class="mono" style="font-size:12px;">${m.metric}</span>
+      const onlineBars = (data.onlineMetrics || []).map((m) => `
+        <div style="margin-bottom:8px;">
+          <div class="row" style="justify-content:space-between;margin-bottom:3px;">
+            <span class="mono" style="font-size:11.5px;">[online] ${m.metric}</span>
             <span class="subtitle">${m.passed}/${m.total} (${m.passRatePct}%)</span>
           </div>
-          <div style="height:8px;background:var(--surface-subtle);border-radius:4px;overflow:hidden;">
+          <div style="height:7px;background:var(--surface-subtle);border-radius:4px;overflow:hidden;">
             <div style="height:100%;width:${m.passRatePct}%;background:${m.passRatePct >= 80 ? 'var(--ok-text)' : 'var(--warn-text)'};"></div>
           </div>
         </div>
-      `).join('') || '<div class="subtitle">No online eval metrics yet.</div>';
+      `).join('');
+      const offlineDims = (data.offlineDimensions || []).map((d) => `
+        <div style="margin-bottom:8px;">
+          <div class="row" style="justify-content:space-between;margin-bottom:3px;">
+            <span class="mono" style="font-size:11.5px;">[offline] ${d.dimension}</span>
+            <span class="subtitle">${d.passed}/${d.total} (${d.passRatePct}%)</span>
+          </div>
+          <div style="height:7px;background:var(--surface-subtle);border-radius:4px;overflow:hidden;">
+            <div style="height:100%;width:${d.passRatePct}%;background:${d.passRatePct >= 80 ? '#2563eb' : 'var(--warn-text)'};"></div>
+          </div>
+        </div>
+      `).join('');
+      document.getElementById('evalMetricBars').innerHTML = (onlineBars + offlineDims) || '<div class="subtitle">No eval metrics yet.</div>';
 
       const modelRows = (data.byModel || []).map((m) => `
         <div class="row" style="justify-content:space-between;margin-bottom:6px;">
@@ -2312,21 +2623,8 @@
         fetch('/v1/eval/runs').then((r) => r.json()),
         loadEvalAnalytics(),
       ]);
-      document.getElementById('evalRunsList').innerHTML = (res.data || []).map((r) => {
-        const judgeBadge = r.judgeModel ? `<span class="badge blue">Judge: ${r.judgeModel}</span>` : '';
-        const judgeNote = r.judgeReason ? `<div class="subtitle" style="margin-top:4px;">Judge: ${r.judgeReason}</div>` : '';
-        const traceBtn = r.targetTraceId ? `<button class="btn secondary sm" style="margin-left:8px;" onclick="inspectTurnTrace('${r.targetTraceId}')">Trace</button>` : '';
-        return `
-          <div class="card" style="margin-bottom:10px;padding:12px;background:var(--surface-subtle);">
-            <div class="row" style="justify-content:space-between;margin-bottom:4px;">
-              <div><strong>[${r.mode}] ${r.dataset || r.agentId || 'online'}</strong> ${judgeBadge}</div>
-              <div><span class="badge ${r.passed ? 'ok' : 'err'}">${r.passed ? 'PASS' : 'FAIL'} (${r.passRate ?? r.overallScore ?? r.score ?? '-'})</span>${traceBtn}</div>
-            </div>
-            <div class="mono subtitle">model=${r.model} | runId=${r.runId}</div>
-            ${judgeNote}
-          </div>
-        `;
-      }).join('') || '<div class="subtitle">No eval runs yet.</div>';
+      evalRunsCache = res.data || [];
+      renderEvalStudio();
     }
 
     /* Models & Routing */
@@ -2395,7 +2693,33 @@
       document.getElementById('pxTestResult').textContent = JSON.stringify(res, null, 2);
     }
 
-    /* Agent Registry */
+    /* App Registry (Dedicated Service :4007) */
+    async function loadAppRegistry() {
+      const appsRes = await fetch('/v1/registry/apps?checkHealth=true').then((r) => r.json()).catch(() => ({ apps: [] }));
+      const apps = appsRes.apps || [];
+      window.__registeredApps = apps;
+      document.getElementById('appRegistryBody').innerHTML = apps.map((a) => {
+        const hCls = a.healthStatus === 'up' ? 'ok' : a.healthStatus === 'down' ? 'err' : '';
+        return `
+          <tr>
+            <td><strong>${a.name}</strong><div class="mono subtitle">${a.appId}</div></td>
+            <td><span class="badge blue">${a.entryType}</span></td>
+            <td class="mono" style="font-size:11.5px;">${a.endpointUrl}${a.invokePath}</td>
+            <td><span class="badge">${a.channel}</span></td>
+            <td class="mono">${a.defaultModel}</td>
+            <td><span class="badge">${a.guardrailTemplate}</span></td>
+            <td><span class="badge ${hCls}"><span class="dot ${hCls}"></span>${a.healthStatus || 'unknown'}</span></td>
+            <td style="white-space:nowrap;">
+              <button class="btn sm" onclick="jumpToEvalTarget('app', '${a.appId}')">Eval</button>
+              <button class="btn secondary sm" onclick="editRegisteredApp('${a.appId}')">Edit</button>
+              <button class="btn secondary sm" onclick="removeRegisteredApp('${a.appId}')">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="8" class="subtitle">No apps registered.</td></tr>';
+    }
+
+    /* Agent Registry (Dedicated Service :4006) */
     let registryCache = [];
     async function loadAgentRegistry() {
       const [regRes, modelsRes] = await Promise.all([
@@ -2423,6 +2747,7 @@
           <td><span class="badge ${a.cmRoutable ? 'ok' : ''}">${a.cmRoutable ? 'Yes' : 'No'}</span></td>
           <td><span class="badge ${a.healthStatus === 'up' ? 'ok' : 'err'}"><span class="dot ${a.healthStatus === 'up' ? 'ok' : 'err'}"></span>${a.healthStatus === 'up' ? 'Up' : 'Down'}</span></td>
           <td style="white-space:nowrap;">
+            ${a.agentType !== 'mcp_server' && a.agentType !== 'a2a_subagent' ? `<button class="btn sm" onclick="jumpToEvalTarget('agent', '${a.agentId}')">Eval</button>` : ''}
             <button class="btn secondary sm" onclick="editRegisteredAgent('${a.agentId}')">Edit</button>
             <button class="btn secondary sm" onclick="removeRegisteredAgent('${a.agentId}')">Delete</button>
           </td>
@@ -2488,6 +2813,49 @@
     async function removeRegisteredAgent(agentId) {
       const res = await fetch(`/v1/registry/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' });
       if (res.ok) await loadAgentRegistry();
+    }
+
+    function editRegisteredApp(appId) {
+      const a = (window.__registeredApps || []).find((x) => x.appId === appId);
+      if (!a) return;
+      document.getElementById('appRegId').value = a.appId;
+      document.getElementById('appRegName').value = a.name || '';
+      document.getElementById('appRegEntryType').value = a.entryType || 'cm';
+      document.getElementById('appRegEndpoint').value = a.endpointUrl || '';
+      document.getElementById('appRegPath').value = a.invokePath || '/v1/conversations/turns';
+      document.getElementById('appRegHealthUrl').value = a.healthUrl || '';
+      document.getElementById('appRegChannel').value = a.channel || 'web';
+      document.getElementById('appRegModel').value = a.defaultModel || 'mock/demo';
+      document.getElementById('appRegTemplate').value = a.guardrailTemplate || 'customer-support';
+    }
+    async function saveRegisteredApp() {
+      const appId = document.getElementById('appRegId').value.trim();
+      const endpointUrl = document.getElementById('appRegEndpoint').value.trim();
+      if (!appId || !endpointUrl) {
+        document.getElementById('appRegStatus').textContent = 'appId and endpointUrl are required';
+        return;
+      }
+      const res = await fetch(`/v1/registry/apps/${encodeURIComponent(appId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appId,
+          name: document.getElementById('appRegName').value.trim() || appId,
+          entryType: document.getElementById('appRegEntryType').value,
+          endpointUrl,
+          invokePath: document.getElementById('appRegPath').value.trim() || '/v1/conversations/turns',
+          healthUrl: document.getElementById('appRegHealthUrl').value.trim(),
+          channel: document.getElementById('appRegChannel').value.trim() || 'web',
+          defaultModel: document.getElementById('appRegModel').value.trim() || 'mock/demo',
+          guardrailTemplate: document.getElementById('appRegTemplate').value.trim() || 'customer-support',
+        }),
+      });
+      document.getElementById('appRegStatus').textContent = res.ok ? `Saved ${appId}!` : 'Save failed';
+      if (res.ok) await loadAppRegistry();
+    }
+    async function removeRegisteredApp(appId) {
+      const res = await fetch(`/v1/registry/apps/${encodeURIComponent(appId)}`, { method: 'DELETE' });
+      if (res.ok) await loadAppRegistry();
     }
 
     /* FinOps & Quotas */

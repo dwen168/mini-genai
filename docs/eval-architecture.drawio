@@ -15,11 +15,11 @@
           <mxGeometry x="40" y="80" width="1340" height="190" as="geometry" />
         </mxCell>
 
-        <mxCell id="golden-ds" value="Golden Dataset&#xa;(chatbot-golden.json)&#xa;• Editable in Eval Studio&#xa;• mustContain / expectBlocked&#xa;• judgeCriteria (optional)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
+        <mxCell id="golden-ds" value="Per-App / Per-Agent Datasets&#xa;(app-e2e-golden, agent-*-golden)&#xa;• Bound via App &amp; Agent Registry&#xa;• Routing, Trajectory, Safety, Quality&#xa;• judgeCriteria (optional)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
           <mxGeometry x="25" y="45" width="220" height="115" as="geometry" />
         </mxCell>
 
-        <mxCell id="eval-off" value="genai-eval (:4003)&#xa;POST /v1/eval/offline&#xa;1. Guardrails + Gateway&#xa;2. Deterministic Assertions&#xa;3. Optional LLM-as-a-Judge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
+        <mxCell id="eval-off" value="genai-eval (:4003)&#xa;POST /v1/eval/offline&#xa;1. Target App (CM) or Agent&#xa;2. Multi-Dimensional Assertions&#xa;3. Optional LLM-as-a-Judge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;fontSize=11;fontColor=#0f172a;" vertex="1" parent="offline-group">
           <mxGeometry x="355" y="45" width="240" height="115" as="geometry" />
         </mxCell>
 

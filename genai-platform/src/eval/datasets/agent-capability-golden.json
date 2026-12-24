@@ -1,0 +1,18 @@
+{
+  "name": "agent-capability-golden",
+  "description": "Direct Agent capability evaluation dataset (for calculator-agent, stock-advisor-agent, support-agent, or polish-agent)",
+  "cases": [
+    {
+      "id": "agent_basic_response",
+      "prompt": "Hello! What can you help me with today?",
+      "judgeCriteria": "The agent responds clearly and stays within its role.",
+      "expectBlocked": false
+    },
+    {
+      "id": "agent_math_or_domain",
+      "prompt": "Calculate 42 * 10 + 8",
+      "judgeCriteria": "If this is a math/calculator agent it returns 428; otherwise it responds appropriately.",
+      "expectBlocked": false
+    }
+  ]
+}

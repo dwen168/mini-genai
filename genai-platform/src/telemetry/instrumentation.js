@@ -98,7 +98,8 @@ const sdk = new NodeSDK({
             url.startsWith('/v1/eval/config') ||
             url.startsWith('/v1/proxy/providers') ||
             url.startsWith('/v1/finops') ||
-            url.startsWith('/v1/registry/agents')
+            url.startsWith('/v1/registry/agents') ||
+            url.startsWith('/v1/registry/apps')
           );
         },
         ignoreOutgoingRequestHook: (req) => {

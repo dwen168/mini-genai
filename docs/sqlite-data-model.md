@@ -9,7 +9,7 @@ Mini GenAI Platform uses Node.js built-in `node:sqlite` (`DatabaseSync`) for loc
   - `PRAGMA journal_mode = WAL;` (allows concurrent reads/writes across platform microservice processes)
   - `PRAGMA synchronous = NORMAL;`
   - `timeout: 5000` (ms write-lock busy timeout)
-- **Initialization & Migrations**: `getDb()` lazily initializes all 6 tables, indexes, and default seed rows on first access, and performs safe column checks for existing databases (e.g., `spans.session_id`).
+- **Initialization & Migrations**: `getDb()` lazily initializes all 7 tables, indexes, and default seed rows on first access, and performs safe column checks for existing databases (e.g., `spans.session_id`, `agent_registry.eval_dataset`, `app_registry.eval_dataset`).
 - **Relationships**: Tables do not declare physical `FOREIGN KEY` constraints; instead, they are logically linked via `trace_id`, `session_id`, `workspace_id`, and `agent_id` so each microservice can persist telemetry and state independently.
 
 ---
@@ -172,6 +172,7 @@ Managed by `genai-registry` (`:4006`), storing metadata, routing keywords, and p
 | `default_model` | `TEXT` | `DEFAULT ''` | Bound default LLM (`''` inherits from caller) |
 | `fallback_model` | `TEXT` | `DEFAULT 'mock/demo'` | Fallback LLM when the default model is unavailable |
 | `guardrail_template` | `TEXT` | `DEFAULT 'default'` | Bound guardrail policy template |
+| `eval_dataset` | `TEXT` | `DEFAULT ''` | Bound offline evaluation dataset name (e.g. `agent-calculator-golden`) |
 | `intent_keywords_json` | `TEXT` | `DEFAULT '[]'` | JSON array of intent keywords for CM routing |
 | `capabilities_json` | `TEXT` | `DEFAULT '[]'` | JSON array of capability tags (e.g. `["rag", "mcp"]`) |
 | `cm_routable` | `INTEGER` | `DEFAULT 1` | Whether CM can route directly to this entry (`1` = yes, `0` = no; typically `0` for sub-agents and MCP servers) |
@@ -242,6 +243,28 @@ Records every request processed by `genai-gateway` (succeeded, guardrail-blocked
 - `idx_usage_events_created_at` (`created_at DESC`)
 - `idx_usage_events_agent_id` (`agent_id`)
 - `idx_usage_events_workspace_id` (`workspace_id`)
+
+### 3.7 `app_registry` — Application Directory & E2E Eval Bindings
+
+Managed by `genai-registry` (`:4006`), storing registered business applications (e.g. `demo-chatbot`), their entrypoints (`cm` or `http`), guardrail policies, and bound E2E evaluation datasets.
+
+| Column | Type | Constraints / Default | Description |
+| :--- | :--- | :--- | :--- |
+| `app_id` | `TEXT` | `PRIMARY KEY` | Unique application ID (e.g. `demo-chatbot`) |
+| `name` | `TEXT` | `NOT NULL` | Display name |
+| `description` | `TEXT` | `DEFAULT ''` | Application description |
+| `entry_type` | `TEXT` | `DEFAULT 'cm'` | Invocation mode (`cm` or `http`) |
+| `endpoint_url` | `TEXT` | `NOT NULL` | Base entry URL (e.g. `http://localhost:4004`) |
+| `invoke_path` | `TEXT` | `DEFAULT '/v1/conversations/turns'` | Invocation path |
+| `health_url` | `TEXT` | `DEFAULT ''` | Health check URL (e.g. `http://localhost:3000/health`) |
+| `channel` | `TEXT` | `DEFAULT 'web'` | Channel identifier |
+| `default_model` | `TEXT` | `DEFAULT 'mock/demo'` | Default LLM model |
+| `guardrail_template` | `TEXT` | `DEFAULT 'customer-support'` | Bound guardrail template |
+| `eval_dataset` | `TEXT` | `DEFAULT ''` | Bound E2E evaluation dataset (e.g. `app-e2e-golden`) |
+| `custom_rules_json` | `TEXT` | `DEFAULT '[]'` | JSON array of app-level guardrail rules |
+| `workspace_id` | `TEXT` | `DEFAULT 'ws-default'` | Workspace ID |
+| `enabled` | `INTEGER` | `DEFAULT 1` | Active flag (`1` = enabled, `0` = disabled) |
+| `updated_at` | `TEXT` | `NOT NULL` | Last updated timestamp (ISO-8601) |
 
 ---
 

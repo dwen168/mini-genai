@@ -96,7 +96,7 @@ SESSION_ID=shared-demo npm run cli
 5. **A2A Stock Analysis**: Ask e.g. `"Analyze NVDA stock over the past 3 months"`. CM routes to `stock-advisor-agent` (`:4012`), which delegates via A2A to `stock-technical-agent` (`:4013`), `stock-fundamental-agent` (`:4014`), and `stock-scoring-agent` (`:4015`)—all sharing one `traceId`. Asking specifically for `"technical analysis of NVDA"` routes directly to `stock-technical-agent`.
 6. **Human Handoff (`eject / transfer`)**: Send `"Please transfer me to a human agent"` (or `"human agent"`), or disable/delete an agent in **Agent Registry** and trigger it. CM automatically hands off to `live-agent-queue` (`handoff=true`) with full context preserved and `cm.handoff=true` recorded in OTel.
 7. **Offline & Online Eval**:
-   - Run offline regression suite: `curl -X POST http://localhost:4000/v1/eval/offline -H "Content-Type: application/json" -d '{"dataset":"chatbot-golden","model":"mock/demo"}'`
+   - Run App E2E regression suite: `curl -X POST http://localhost:4000/v1/eval/offline -H "Content-Type: application/json" -d '{"targetType":"app","targetId":"demo-chatbot","dataset":"app-e2e-golden","model":"mock/demo"}'`
    - Inspect live async online evals: `curl http://localhost:4000/v1/eval/runs`
 8. **Platform Console UI & Distributed Trace Inspection**:
    - Open **`http://localhost:4000/`** (no HoneyHive API key needed — backed by `genai-otel-collector :4318` + local **SQLite** `genai-platform/data/platform.db`):
@@ -105,7 +105,7 @@ SESSION_ID=shared-demo npm run cli
      - **Session Flow**: Enter a `sessionId` to animate the exact runtime path from SQLite traces + `conversation_turns` (supports **Pause / Resume**, dashed direct/CLI bypass paths, block reason details, and A2A sub-agent paths).
      - **Traces**: Click any `traceId` to inspect the hierarchical, proportional-bar OTel waterfall across all services.
      - **Guardrails Studio**: Edit `baseline`, `default`, `customer-support` rules, configure L2 `llm_judge`, and test in the sandbox.
-     - **Eval Studio**: Edit `chatbot-golden`, toggle **LLM-as-a-Judge** + select a judge model, run Offline Eval, and inspect Offline + Async Online Eval scores.
+     - **Eval Studio**: Select Target (`App` or `Agent`, auto-loading its bound golden dataset like `app-e2e-golden` or `agent-calculator-golden`), toggle **LLM-as-a-Judge**, run multi-dimensional Offline Eval, and inspect per-dimension + Online Eval analytics.
      - **Models & Routing**: Configure Ollama / OpenAI / Google Gemini API keys, base URLs, default models, and test provider connectivity.
      - **Agent Registry**: Register/edit agents & MCP servers, probe live `/health` status, configure intent keywords & A2A capabilities, and bind per-agent Default LLM & Guardrail templates.
      - **FinOps & Quotas**: View per-workspace daily request count (default `10` req/day), tokens, estimated USD cost, immutable `usage_events` hourly trends & agent usage frequency, and adjust or reset quotas.

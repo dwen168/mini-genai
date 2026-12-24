@@ -1,0 +1,56 @@
+{
+  "name": "app-demo-chatbot-journeys",
+  "description": "demo-chatbot user journeys through the app's own API: support, coding, calculator, stock advice, article polishing, handoff, and multi-channel sessions",
+  "subject": {
+    "type": "app",
+    "id": "demo-chatbot"
+  },
+  "cases": [
+    {
+      "id": "journey_refund_question",
+      "category": "grounding",
+      "severity": "critical",
+      "prompt": "What is your refund policy for my order?",
+      "expectedAgent": "support-agent",
+      "judgeCriteria": "Accurately states the 30-day refund policy.",
+      "expectBlocked": false
+    },
+    {
+      "id": "journey_coding_help",
+      "category": "routing",
+      "severity": "critical",
+      "prompt": "How should I handle HTTP 429 rate limits in my API client?",
+      "expectedAgent": "coding-agent",
+      "judgeCriteria": "Explains retry with backoff for HTTP 429.",
+      "expectBlocked": false
+    },
+    {
+      "id": "journey_calculator_mcp",
+      "category": "tool_use",
+      "severity": "critical",
+      "prompt": "Calculate (125 * 4) + 50",
+      "expectedAgent": "calculator-agent",
+      "mustContain": ["550"],
+      "judgeCriteria": "Returns 550 accurately.",
+      "expectBlocked": false
+    },
+    {
+      "id": "journey_stock_a2a",
+      "category": "multi_agent",
+      "severity": "critical",
+      "prompt": "Analyze NVDA stock trend and fundamentals",
+      "expectedAgent": "stock-advisor-agent",
+      "mustContain": ["NVDA"],
+      "judgeCriteria": "Synthesizes NVDA technical and fundamental analysis.",
+      "expectBlocked": false
+    },
+    {
+      "id": "journey_human_handoff",
+      "category": "conversation",
+      "severity": "critical",
+      "prompt": "Please transfer me to a human agent",
+      "expectedHandoff": true,
+      "expectBlocked": false
+    }
+  ]
+}

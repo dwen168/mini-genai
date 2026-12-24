@@ -57,6 +57,7 @@ const singletons = [
   { name: 'genai-llm-proxy', entry: './src/services/llmProxyService.js', instrument: true },
   { name: 'genai-eval', entry: './src/services/evalService.js', instrument: true },
   { name: 'genai-registry', entry: './src/services/registryService.js', instrument: true },
+  { name: 'genai-app-registry', entry: './src/services/appRegistryService.js', instrument: true },
   { name: 'genai-cm', entry: './src/services/cmService.js', instrument: true },
 ];
 
